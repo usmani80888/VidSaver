@@ -124,7 +124,7 @@ fun HomeScreen(
             start = 16.dp,
             end = 16.dp,
             top = 12.dp,
-            bottom = bottomContentPadding.calculateBottomPadding() + 18.dp
+            bottom = bottomContentPadding.calculateBottomPadding() + 24.dp
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -328,9 +328,15 @@ fun HomeScreen(
             }
 
             uiState.mediaInfo != null -> {
+                val preferredOption = com.ahmednawaz.vidsaver.domain.QueueScheduler.pickPreferredOption(
+                    defaultQuality = uiState.settings.defaultQuality,
+                    videoOptions = uiState.mediaInfo.videoOptions,
+                    audioOptions = uiState.mediaInfo.audioOptions
+                )
                 item {
                     VideoPreviewCard(
                         info = uiState.mediaInfo,
+                        preferredOption = preferredOption,
                         onPlayPreview = {
                             val url = uiState.mediaInfo.previewStreamUrl
                             if (!url.isNullOrBlank()) {
@@ -338,7 +344,7 @@ fun HomeScreen(
                             }
                         },
                         onQuickDownload = {
-                            uiState.mediaInfo.videoOptions.firstOrNull()?.let(onDownloadOptionClick)
+                            preferredOption?.let(onDownloadOptionClick)
                         }
                     )
                 }
@@ -475,6 +481,7 @@ private fun ProHeaderBar(
 @Composable
 private fun VideoPreviewCard(
     info: MediaInfoState,
+    preferredOption: DownloadOption?,
     onPlayPreview: () -> Unit,
     onQuickDownload: () -> Unit
 ) {
@@ -646,9 +653,14 @@ private fun VideoPreviewCard(
                     }
                 }
 
-                if (info.videoOptions.isNotEmpty()) {
+                if (preferredOption != null) {
+                    val btnLabel = if (preferredOption.mediaType == com.ahmednawaz.vidsaver.model.MediaType.AUDIO) {
+                        "Download Audio (${preferredOption.label})"
+                    } else {
+                        "Download Video (${preferredOption.label})"
+                    }
                     GradientActionButton(
-                        text = "Download Best Video (${info.videoOptions.first().label})",
+                        text = btnLabel,
                         icon = Icons.Rounded.Download,
                         colors = listOf(Color(0xFF2563EB), ElectricCyan, NeonGreen),
                         modifier = Modifier.fillMaxWidth(),

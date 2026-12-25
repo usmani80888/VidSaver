@@ -395,7 +395,8 @@ class DownloadRepository(private val context: Context) {
                 mediaUriString = saved.uri.toString(),
                 localPath = saved.path,
                 thumbnailUrl = mediaInfo.thumbnailUrl,
-                timestampMillis = System.currentTimeMillis()
+                timestampMillis = System.currentTimeMillis(),
+                uploader = mediaInfo.uploader
             )
             historyStore.add(historyItem)
             runCatching { tempDir.deleteRecursively() }

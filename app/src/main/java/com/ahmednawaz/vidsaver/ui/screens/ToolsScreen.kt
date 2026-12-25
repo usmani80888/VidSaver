@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,20 +20,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,6 +55,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ahmednawaz.vidsaver.BuildConfig
+import com.ahmednawaz.vidsaver.model.DefaultQuality
 import com.ahmednawaz.vidsaver.model.EngineStatus
 import com.ahmednawaz.vidsaver.ui.VidSaverUiState
 import com.ahmednawaz.vidsaver.ui.components.GlassCard
@@ -57,11 +66,13 @@ import com.ahmednawaz.vidsaver.ui.theme.AudioAmberSoft
 import com.ahmednawaz.vidsaver.ui.theme.AudioGold
 import com.ahmednawaz.vidsaver.ui.theme.BorderSubtle
 import com.ahmednawaz.vidsaver.ui.theme.CyanBright
+import com.ahmednawaz.vidsaver.ui.theme.CyanSoft
 import com.ahmednawaz.vidsaver.ui.theme.ElectricCyan
 import com.ahmednawaz.vidsaver.ui.theme.EmeraldSoft
 import com.ahmednawaz.vidsaver.ui.theme.NeonGreen
 import com.ahmednawaz.vidsaver.ui.theme.PurpleBright
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceCardHigh
+import com.ahmednawaz.vidsaver.ui.theme.SurfaceDark
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceElevated
 import com.ahmednawaz.vidsaver.ui.theme.TextPrimary
 import com.ahmednawaz.vidsaver.ui.theme.TextSecondary
@@ -73,9 +84,13 @@ fun ToolsScreen(
     uiState: VidSaverUiState,
     bottomContentPadding: PaddingValues,
     onPickVideoAndConvert: (Uri, Int, String) -> Unit,
+    onSetDefaultQuality: (DefaultQuality) -> Unit,
+    onSetWifiOnly: (Boolean) -> Unit,
+    onSetMaxParallelDownloads: (Int) -> Unit,
     onUpdateEngine: () -> Unit,
     onImportCookies: (Uri) -> Unit,
-    onRemoveCookies: () -> Unit
+    onRemoveCookies: () -> Unit,
+    onCopyDiagnostics: () -> Unit
 ) {
     var selectedBitrate by remember { mutableIntStateOf(320) }
     var selectedExt by remember { mutableStateOf("mp3") }
@@ -102,7 +117,7 @@ fun ToolsScreen(
             start = 16.dp,
             end = 16.dp,
             top = 12.dp,
-            bottom = bottomContentPadding.calculateBottomPadding() + 18.dp
+            bottom = bottomContentPadding.calculateBottomPadding() + 24.dp
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -115,13 +130,14 @@ fun ToolsScreen(
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = "Convert any video on your phone into studio-quality audio offline",
+                    text = "Offline FFmpeg converter, download settings & diagnostics",
                     color = TextSecondary,
                     fontSize = 11.sp
                 )
             }
         }
 
+        // Offline Audio Converter Card
         item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -254,6 +270,184 @@ fun ToolsScreen(
             }
         }
 
+        // Download Settings Card (Sprint 3)
+        item {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentBorder = ElectricCyan,
+                secondaryBorder = NeonGreen.copy(alpha = 0.6f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(CyanSoft),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Tune, null, tint = CyanBright, modifier = Modifier.size(19.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "Download Settings",
+                                color = TextPrimary,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Saved automatically across restarts",
+                                color = TextSecondary,
+                                fontSize = 10.5.sp
+                            )
+                        }
+                    }
+
+                    // Default Quality
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Default Quality (only selects real available formats)",
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            DefaultQuality.entries.forEach { quality ->
+                                val selected = uiState.settings.defaultQuality == quality
+                                Surface(
+                                    color = if (selected) EmeraldSoft else SurfaceCardHigh,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) NeonGreen else BorderSubtle
+                                    ),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onSetDefaultQuality(quality) }
+                                ) {
+                                    Text(
+                                        text = quality.label,
+                                        color = if (selected) NeonGreen else TextPrimary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Wi-Fi Only toggle
+                    Surface(
+                        color = SurfaceElevated,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Wifi,
+                                    contentDescription = null,
+                                    tint = if (uiState.settings.wifiOnly) NeonGreen else TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(9.dp))
+                                Column {
+                                    Text(
+                                        text = "Wi-Fi only downloads",
+                                        color = TextPrimary,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = if (uiState.settings.wifiOnly && !uiState.isOnWifi) {
+                                            "On mobile data — new downloads wait for Wi-Fi"
+                                        } else {
+                                            "Pause queue automatically on mobile data"
+                                        },
+                                        color = if (uiState.settings.wifiOnly && !uiState.isOnWifi) WarmOrange else TextSecondary,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = uiState.settings.wifiOnly,
+                                onCheckedChange = onSetWifiOnly,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color(0xFF031921),
+                                    checkedTrackColor = NeonGreen,
+                                    uncheckedThumbColor = TextSecondary,
+                                    uncheckedTrackColor = SurfaceDark
+                                )
+                            )
+                        }
+                    }
+
+                    // Parallel Downloads Limit (1 / 2 / 3)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Parallel Downloads Limit",
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(1, 2, 3).forEach { limit ->
+                                val selected = uiState.settings.maxParallelDownloads == limit
+                                Surface(
+                                    color = if (selected) CyanSoft else SurfaceCardHigh,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) CyanBright else BorderSubtle
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onSetMaxParallelDownloads(limit) }
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 9.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (limit == 1) "1 at a time" else "$limit parallel",
+                                            color = if (selected) CyanBright else TextPrimary,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Download Engine Updater Card
         item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -341,7 +535,7 @@ fun ToolsScreen(
             }
         }
 
-        // Optional Authorized Cookies (for user-accessible login-gated content)
+        // Optional Authorized Cookies Card
         item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -427,34 +621,105 @@ fun ToolsScreen(
             }
         }
 
+        // About + Diagnostics + Privacy Note Card (Sprint 3)
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.Top
+            val engineVer = (uiState.engineStatus as? EngineStatus.Ready)?.version ?: "unknown"
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 18.dp,
+                accentBorder = PurpleBright.copy(alpha = 0.5f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(PurpleBright.copy(alpha = 0.2f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.Info, null, tint = PurpleBright, modifier = Modifier.size(17.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(PurpleBright.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Info, null, tint = PurpleBright, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "About VidSaver PRO",
+                                color = TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                                color = PurpleBright,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("About VidSaver", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+
+                    Surface(
+                        color = SurfaceElevated,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            AboutMetaRow("yt-dlp Engine", engineVer)
+                            AboutMetaRow("Video Folder", "Movies/VidSaver")
+                            AboutMetaRow("Audio Folder", "Music/VidSaver")
+                            AboutMetaRow("Last Error", uiState.lastErrorCategory ?: "None")
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onCopyDiagnostics,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, PurpleBright.copy(alpha = 0.65f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PurpleBright)
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("Copy Diagnostics (Redacted)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+
+                    if (!uiState.diagnosticsMessage.isNullOrBlank()) {
                         Text(
-                            text = "Supports publicly accessible Facebook, YouTube, Instagram, and TikTok videos. VidSaver does not bypass private accounts, logins, or access controls.",
-                            color = TextSecondary,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp
+                            text = uiState.diagnosticsMessage,
+                            color = NeonGreen,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
+
+                    Text(
+                        text = "Privacy: No account, no analytics, and no tracking. Imported cookies stay strictly on this device and are redacted from diagnostics. Only download content you have the right to save.",
+                        color = TextSecondary,
+                        fontSize = 10.5.sp,
+                        lineHeight = 15.sp
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AboutMetaRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, color = TextSecondary, fontSize = 11.sp)
+        Text(value, color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

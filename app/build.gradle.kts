@@ -1,8 +1,34 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Optional release keystore configuration loaded from gitignored keystore.properties or env vars.
+// Never commit keystores or passwords to version control.
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingProp(key: String): String? {
+    return keystoreProps.getProperty(key)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(key)?.takeIf { it.isNotBlank() }
+}
+
+val releaseStoreFilePath = signingProp("KEYSTORE_FILE")
+val releaseStorePassword = signingProp("KEYSTORE_PASSWORD")
+val releaseKeyAlias = signingProp("KEY_ALIAS")
+val releaseKeyPassword = signingProp("KEY_PASSWORD")
+val hasReleaseSigning = releaseStoreFilePath != null &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null &&
+    rootProject.file(releaseStoreFilePath).exists()
 
 android {
     namespace = "com.ahmednawaz.vidsaver"
@@ -12,10 +38,21 @@ android {
         applicationId = "com.ahmednawaz.vidsaver"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFilePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -25,9 +62,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Signed with debug keystore locally so it can be installed directly if needed.
-            // Replace with your own release keystore before publishing.
-            signingConfig = signingConfigs.getByName("debug")
+            // Uses your local release keystore when configured via keystore.properties or env vars.
+            // Falls back to debug keystore for unsigned local test builds.
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
         debug {
             isMinifyEnabled = false

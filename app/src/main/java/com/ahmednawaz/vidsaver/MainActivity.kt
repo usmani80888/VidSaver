@@ -1,16 +1,21 @@
 package com.ahmednawaz.vidsaver
 
+import android.Manifest
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -21,6 +26,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +35,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -44,22 +49,30 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.ahmednawaz.vidsaver.model.AppTab
 import com.ahmednawaz.vidsaver.model.HistoryItem
 import com.ahmednawaz.vidsaver.model.MediaType
 import com.ahmednawaz.vidsaver.ui.VidSaverViewModel
+import com.ahmednawaz.vidsaver.ui.components.DuplicateDownloadDialog
 import com.ahmednawaz.vidsaver.ui.components.VideoPreviewDialog
 import com.ahmednawaz.vidsaver.ui.screens.DownloadsScreen
 import com.ahmednawaz.vidsaver.ui.screens.HomeScreen
@@ -78,6 +91,10 @@ class MainActivity : ComponentActivity() {
     private val viewModel: VidSaverViewModel by viewModels()
     private var launchedFromShareIntent = false
 
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Downloads continue fully regardless of grant/deny */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Proper edge-to-edge with crisp light system bar icons over dark navy background
         enableEdgeToEdge(
@@ -86,12 +103,31 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
 
+        handleOpenTabIntent(intent)
         launchedFromShareIntent = handleShareIntent(intent)
 
         setContent {
             VidSaverTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     val uiState by viewModel.uiState.collectAsState()
+                    val density = LocalDensity.current
+                    var measuredBottomBarHeightPx by remember { mutableIntStateOf(0) }
+
+                    // Politely request POST_NOTIFICATIONS once on Android 13+ when starting first download
+                    LaunchedEffect(uiState.shouldRequestNotificationPermission) {
+                        if (uiState.shouldRequestNotificationPermission) {
+                            viewModel.consumeNotificationPermissionRequest()
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    this@MainActivity,
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (!granted) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            }
+                        }
+                    }
 
                     Box(
                         modifier = Modifier
@@ -106,7 +142,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             )
                     ) {
-                        // Subtle top-right purple & top-left cyan ambient glows behind content (never behind system icons ambiguously)
+                        // Subtle top-right purple & top-left cyan ambient glows behind content
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -129,6 +165,7 @@ class MainActivity : ComponentActivity() {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .onSizeChanged { measuredBottomBarHeightPx = it.height }
                                         .background(
                                             Brush.verticalGradient(
                                                 colors = listOf(
@@ -151,16 +188,21 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         ) { innerPadding ->
-                            // Apply top + horizontal safeDrawing padding cleanly; pass bottom inset into LazyColumn
+                            // Use the greater of Scaffold innerPadding bottom and real measured bottomBar height
+                            // so the last card ALWAYS scrolls completely above both gesture & 3-button nav bars.
+                            val measuredBottomDp = with(density) { measuredBottomBarHeightPx.toDp() }
+                            val effectiveBottomPadding = maxOf(
+                                innerPadding.calculateBottomPadding(),
+                                measuredBottomDp
+                            )
+                            val listBottomPad = PaddingValues(bottom = effectiveBottomPadding)
+
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(
-                                        top = innerPadding.calculateTopPadding()
-                                    )
+                                    .consumeWindowInsets(innerPadding)
+                                    .padding(top = innerPadding.calculateTopPadding())
                             ) {
-                                val listBottomPad = PaddingValues(bottom = innerPadding.calculateBottomPadding())
-
                                 when (uiState.selectedTab) {
                                     AppTab.HOME -> HomeScreen(
                                         uiState = uiState,
@@ -177,6 +219,7 @@ class MainActivity : ComponentActivity() {
                                     AppTab.DOWNLOADS -> DownloadsScreen(
                                         tasks = uiState.tasks,
                                         history = uiState.history,
+                                        deviceFreeBytes = uiState.deviceFreeBytes,
                                         bottomContentPadding = listBottomPad,
                                         onPauseTask = viewModel::pauseTask,
                                         onResumeTask = viewModel::resumeTask,
@@ -207,12 +250,29 @@ class MainActivity : ComponentActivity() {
                                                 extension = ext
                                             )
                                         },
+                                        onSetDefaultQuality = viewModel::setDefaultQuality,
+                                        onSetWifiOnly = viewModel::setWifiOnly,
+                                        onSetMaxParallelDownloads = viewModel::setMaxParallelDownloads,
                                         onUpdateEngine = viewModel::updateYtDlpEngine,
                                         onImportCookies = viewModel::importAuthorizedCookies,
-                                        onRemoveCookies = viewModel::removeAuthorizedCookies
+                                        onRemoveCookies = viewModel::removeAuthorizedCookies,
+                                        onCopyDiagnostics = ::copyDiagnosticsToClipboard
                                     )
                                 }
                             }
+                        }
+
+                        // Duplicate protection dialog
+                        val dup = uiState.pendingDuplicate
+                        if (dup != null) {
+                            DuplicateDownloadDialog(
+                                title = dup.existingTitle,
+                                qualityLabel = dup.existingQualityLabel,
+                                isActiveOrPaused = dup.isActiveOrPaused,
+                                onOpenLibrary = viewModel::openDuplicateInLibrary,
+                                onDownloadAgain = viewModel::confirmDuplicateDownloadAgain,
+                                onCancel = viewModel::dismissDuplicateDialog
+                            )
                         }
 
                         if (uiState.previewPlayerUri != null) {
@@ -243,7 +303,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleOpenTabIntent(intent)
         launchedFromShareIntent = handleShareIntent(intent)
+    }
+
+    private fun handleOpenTabIntent(intent: Intent?) {
+        val tabName = intent?.getStringExtra(EXTRA_OPEN_TAB) ?: return
+        val tab = runCatching { AppTab.valueOf(tabName) }.getOrNull() ?: return
+        viewModel.selectTab(tab)
     }
 
     private fun handleShareIntent(intent: Intent?): Boolean {
@@ -256,6 +323,14 @@ class MainActivity : ComponentActivity() {
             }
         }
         return false
+    }
+
+    private fun copyDiagnosticsToClipboard() {
+        val report = viewModel.buildDiagnosticsReport()
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("VidSaver Diagnostics", report))
+        viewModel.markDiagnosticsCopied()
+        Toast.makeText(this, "Diagnostics copied (secrets redacted)", Toast.LENGTH_SHORT).show()
     }
 
     private fun readClipboardText(): String? {
@@ -296,6 +371,10 @@ class MainActivity : ComponentActivity() {
         }.onFailure {
             Toast.makeText(this, "Could not share file", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_TAB = "extra_open_tab"
     }
 }
 

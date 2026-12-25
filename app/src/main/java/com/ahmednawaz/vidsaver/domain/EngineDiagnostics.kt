@@ -66,4 +66,40 @@ object EngineDiagnostics {
         val validEntries = lines.count { cookieLineRegex.matches(it) }
         return validEntries >= 1 && (hasHeader || validEntries >= 2)
     }
+
+    /**
+     * Builds a secret-free diagnostics snapshot suitable for copying/sharing in support reports.
+     * Always redacts cookies, tokens, session IDs, and signed query strings.
+     */
+    fun buildDiagnosticsReport(
+        appVersion: String,
+        versionCode: Int,
+        ytdlpVersion: String?,
+        androidVersion: String,
+        sdkInt: Int,
+        deviceModel: String,
+        lastErrorCategory: String?,
+        wifiOnly: Boolean,
+        maxParallel: Int,
+        activeCount: Int,
+        completedCount: Int,
+        hasAuthorizedCookies: Boolean
+    ): String {
+        val raw = buildString {
+            appendLine("VidSaver PRO Diagnostics")
+            appendLine("------------------------")
+            appendLine("App Version: $appVersion ($versionCode)")
+            appendLine("yt-dlp Engine: ${ytdlpVersion?.ifBlank { "unknown" } ?: "unknown"}")
+            appendLine("Android: $androidVersion (API $sdkInt)")
+            appendLine("Device: $deviceModel")
+            appendLine("Last Error Category: ${lastErrorCategory?.ifBlank { "None" } ?: "None"}")
+            appendLine("Wi-Fi Only: ${if (wifiOnly) "ON" else "OFF"}")
+            appendLine("Parallel Limit: $maxParallel")
+            appendLine("Active/Queued Tasks: $activeCount")
+            appendLine("Completed Library Items: $completedCount")
+            appendLine("Cookies Imported: ${if (hasAuthorizedCookies) "Yes (stored on-device)" else "No"}")
+            append("Folders: Movies/VidSaver, Music/VidSaver")
+        }
+        return redactSecrets(raw)
+    }
 }

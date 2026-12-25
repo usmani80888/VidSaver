@@ -830,3 +830,130 @@ fun ErrorDetailCard(
         }
     }
 }
+
+@Composable
+fun DuplicateDownloadDialog(
+    title: String,
+    qualityLabel: String,
+    isActiveOrPaused: Boolean,
+    onOpenLibrary: () -> Unit,
+    onDownloadAgain: () -> Unit,
+    onCancel: () -> Unit
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = SurfaceDark,
+        shape = RoundedCornerShape(22.dp),
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(WarmOrange.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ErrorOutline,
+                    contentDescription = null,
+                    tint = WarmOrange,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        },
+        title = {
+            Text(
+                text = if (isActiveOrPaused) "Already in Library Queue" else "Already downloaded",
+                color = TextPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (isActiveOrPaused) {
+                        "This exact video/audio quality is already downloading, queued, or paused."
+                    } else {
+                        "You already have this exact video/audio quality saved in your Library."
+                    },
+                    color = TextSecondary,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp
+                )
+                Surface(
+                    color = SurfaceElevated,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = title,
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = qualityLabel,
+                            color = CyanBright,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GradientActionButton(
+                    text = "Open in Library",
+                    colors = listOf(Color(0xFF0284C7), ElectricCyan, NeonGreen),
+                    contentColor = Color(0xFF031921),
+                    height = 42.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenLibrary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onCancel),
+                        color = SurfaceElevated,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, BorderSubtle)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("Cancel", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onDownloadAgain),
+                        color = WarmOrange.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, WarmOrange.copy(alpha = 0.55f))
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("Download Again", color = WarmOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = null
+    )
+}

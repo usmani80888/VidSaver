@@ -184,7 +184,56 @@ data class HistoryItem(
     val mediaUriString: String,
     val localPath: String,
     val thumbnailUrl: String?,
-    val timestampMillis: Long
+    val timestampMillis: Long,
+    val uploader: String = ""
+)
+
+enum class DefaultQuality(val label: String, val targetHeight: Int?, val preferAudioMp3_320: Boolean = false) {
+    BEST("Best", null),
+    P1080("1080p", 1080),
+    P720("720p", 720),
+    P480("480p", 480),
+    AUDIO_MP3_320("MP3 320k", null, preferAudioMp3_320 = true)
+}
+
+data class DownloadSettings(
+    val defaultQuality: DefaultQuality = DefaultQuality.BEST,
+    val wifiOnly: Boolean = false,
+    val maxParallelDownloads: Int = 2
+)
+
+enum class LibrarySort(val label: String) {
+    NEWEST("Newest"),
+    OLDEST("Oldest"),
+    LARGEST("Largest"),
+    SMALLEST("Smallest"),
+    NAME_AZ("Name A-Z")
+}
+
+enum class LibraryPlatformFilter(val label: String) {
+    ALL("All"),
+    FACEBOOK("Facebook"),
+    YOUTUBE("YouTube"),
+    INSTAGRAM("Instagram"),
+    TIKTOK("TikTok"),
+    AUDIO("Audio")
+}
+
+data class StorageSummary(
+    val totalBytes: Long,
+    val videoCount: Int,
+    val videoBytes: Long,
+    val audioCount: Int,
+    val audioBytes: Long,
+    val deviceFreeBytes: Long?
+)
+
+data class DuplicatePrompt(
+    val mediaInfo: MediaInfoState,
+    val option: DownloadOption,
+    val existingTitle: String,
+    val existingQualityLabel: String,
+    val isActiveOrPaused: Boolean
 )
 
 sealed class EngineStatus {

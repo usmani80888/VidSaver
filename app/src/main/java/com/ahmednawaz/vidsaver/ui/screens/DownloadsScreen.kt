@@ -3,6 +3,7 @@ package com.ahmednawaz.vidsaver.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,18 +18,27 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,12 +56,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.ahmednawaz.vidsaver.domain.LibraryQueryEngine
 import com.ahmednawaz.vidsaver.domain.LinkDetector
 import com.ahmednawaz.vidsaver.domain.MediaFormatBuilder
 import com.ahmednawaz.vidsaver.model.DownloadStatus
 import com.ahmednawaz.vidsaver.model.DownloadTask
 import com.ahmednawaz.vidsaver.model.HistoryItem
+import com.ahmednawaz.vidsaver.model.LibraryPlatformFilter
+import com.ahmednawaz.vidsaver.model.LibrarySort
 import com.ahmednawaz.vidsaver.model.MediaType
+import com.ahmednawaz.vidsaver.model.StorageSummary
 import com.ahmednawaz.vidsaver.ui.components.DownloadTaskCard
 import com.ahmednawaz.vidsaver.ui.components.GlassCard
 import com.ahmednawaz.vidsaver.ui.components.platformColor
@@ -65,23 +79,20 @@ import com.ahmednawaz.vidsaver.ui.theme.EmeraldSoft
 import com.ahmednawaz.vidsaver.ui.theme.ErrorBg
 import com.ahmednawaz.vidsaver.ui.theme.ErrorRed
 import com.ahmednawaz.vidsaver.ui.theme.NeonGreen
+import com.ahmednawaz.vidsaver.ui.theme.PurpleBright
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceCardHigh
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceDark
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceElevated
+import com.ahmednawaz.vidsaver.ui.theme.TextMuted
 import com.ahmednawaz.vidsaver.ui.theme.TextPrimary
 import com.ahmednawaz.vidsaver.ui.theme.TextSecondary
 import com.ahmednawaz.vidsaver.ui.theme.WarmOrange
-
-private enum class HistoryFilter(val label: String) {
-    ALL("All"),
-    VIDEO("Videos"),
-    AUDIO("Audio")
-}
 
 @Composable
 fun DownloadsScreen(
     tasks: List<DownloadTask>,
     history: List<HistoryItem>,
+    deviceFreeBytes: Long?,
     bottomContentPadding: PaddingValues,
     onPauseTask: (String) -> Unit,
     onResumeTask: (String) -> Unit,
@@ -93,7 +104,10 @@ fun DownloadsScreen(
     onConvertToAudio: (HistoryItem) -> Unit,
     onDelete: (HistoryItem) -> Unit
 ) {
-    var filter by remember { mutableStateOf(HistoryFilter.ALL) }
+    var searchQuery by remember { mutableStateOf("") }
+    var platformFilter by remember { mutableStateOf(LibraryPlatformFilter.ALL) }
+    var sortOrder by remember { mutableStateOf(LibrarySort.NEWEST) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
 
     // Section A: Active / Queued / Processing / Paused
     val downloadingTasks = remember(tasks) {
@@ -105,15 +119,19 @@ fun DownloadsScreen(
         tasks.filter { it.status == DownloadStatus.FAILED }
     }
 
-    // Section B: Completed
-    val videoCount = remember(history) { history.count { it.mediaType == MediaType.VIDEO } }
-    val audioCount = remember(history) { history.count { it.mediaType == MediaType.AUDIO } }
-    val filteredCompleted = remember(history, filter) {
-        when (filter) {
-            HistoryFilter.ALL -> history
-            HistoryFilter.VIDEO -> history.filter { it.mediaType == MediaType.VIDEO }
-            HistoryFilter.AUDIO -> history.filter { it.mediaType == MediaType.AUDIO }
-        }
+    // Real storage totals computed across all saved files
+    val storageSummary = remember(history, deviceFreeBytes) {
+        LibraryQueryEngine.computeStorageSummary(history, deviceFreeBytes)
+    }
+
+    // Section B: Completed filtered & sorted via pure-Kotlin query engine
+    val filteredCompleted = remember(history, searchQuery, platformFilter, sortOrder) {
+        LibraryQueryEngine.filterAndSort(
+            items = history,
+            query = searchQuery,
+            platformFilter = platformFilter,
+            sort = sortOrder
+        )
     }
 
     LazyColumn(
@@ -122,7 +140,7 @@ fun DownloadsScreen(
             start = 16.dp,
             end = 16.dp,
             top = 12.dp,
-            bottom = bottomContentPadding.calculateBottomPadding() + 18.dp
+            bottom = bottomContentPadding.calculateBottomPadding() + 24.dp
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -154,6 +172,11 @@ fun DownloadsScreen(
             }
         }
 
+        // Storage Summary Card (real totals & phone free space)
+        item {
+            StorageSummaryCard(summary = storageSummary)
+        }
+
         // Section A: Downloading
         if (downloadingTasks.isNotEmpty()) {
             item {
@@ -178,7 +201,7 @@ fun DownloadsScreen(
             }
         }
 
-        // Section B: Completed
+        // Section B: Completed Header + Sort Control
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -191,43 +214,139 @@ fun DownloadsScreen(
                     badgeBg = EmeraldSoft,
                     badgeColor = NeonGreen
                 )
-                Text(
-                    text = "$videoCount video • $audioCount audio",
-                    color = TextSecondary,
-                    fontSize = 10.5.sp
-                )
+
+                Box {
+                    Surface(
+                        color = SurfaceElevated,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { sortMenuExpanded = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Sort,
+                                contentDescription = "Sort",
+                                tint = CyanBright,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = sortOrder.label,
+                                color = TextPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = sortMenuExpanded,
+                        onDismissRequest = { sortMenuExpanded = false },
+                        containerColor = SurfaceDark
+                    ) {
+                        LibrarySort.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = option.label,
+                                        color = if (option == sortOrder) NeonGreen else TextPrimary,
+                                        fontWeight = if (option == sortOrder) FontWeight.Bold else FontWeight.Normal,
+                                        fontSize = 13.sp
+                                    )
+                                },
+                                onClick = {
+                                    sortOrder = option
+                                    sortMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
 
+        // Search Box (filters by title, uploader, platform, quality)
         item {
-            Surface(
-                color = SurfaceDark,
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, BorderSubtle),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    HistoryFilter.entries.forEach { item ->
-                        val active = filter == item
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) CyanSoft else Color.Transparent)
-                                .clickable { filter = item }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = item.label,
-                                color = if (active) CyanBright else TextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                placeholder = {
+                    Text(
+                        text = "Search by title, creator, or platform...",
+                        fontSize = 12.sp,
+                        color = TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = CyanBright,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear search",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = CyanBright,
+                    unfocusedBorderColor = BorderSubtle,
+                    focusedContainerColor = Color(0xFF070E21),
+                    unfocusedContainerColor = Color(0xFF070E21),
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary
+                )
+            )
+        }
+
+        // Platform Filter Chips: All, Facebook, YouTube, Instagram, TikTok, Audio
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LibraryPlatformFilter.entries.forEach { chip ->
+                    val selected = platformFilter == chip
+                    val chipColor = if (chip == LibraryPlatformFilter.AUDIO) AudioGold else CyanBright
+                    Surface(
+                        color = if (selected) chipColor.copy(alpha = 0.20f) else SurfaceDark,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) chipColor.copy(alpha = 0.75f) else BorderSubtle
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { platformFilter = chip }
+                    ) {
+                        Text(
+                            text = chip.label,
+                            color = if (selected) chipColor else TextSecondary,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                        )
                     }
                 }
             }
@@ -258,14 +377,18 @@ fun DownloadsScreen(
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "No completed files yet",
+                            text = if (history.isEmpty()) "No completed files yet" else "No matching downloads",
                             color = TextPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            text = "Start a download from the Download tab — active progress and finished files appear here.",
+                            text = if (history.isEmpty()) {
+                                "Start a download from the Download tab — active progress and finished files appear here."
+                            } else {
+                                "Try clearing your search or switching platform filters."
+                            },
                             color = TextSecondary,
                             fontSize = 11.5.sp
                         )
@@ -313,6 +436,102 @@ fun DownloadsScreen(
                     onDismiss = { onRemoveTask(task.id) }
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun StorageSummaryCard(summary: StorageSummary) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
+        accentBorder = PurpleBright.copy(alpha = 0.55f),
+        secondaryBorder = ElectricCyan.copy(alpha = 0.45f)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Storage, null, tint = PurpleBright, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Storage Summary",
+                        color = TextPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    text = "VidSaver: ${MediaFormatBuilder.formatBytes(summary.totalBytes)}",
+                    color = NeonGreen,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StorageMiniPill(
+                    label = "Videos (${summary.videoCount})",
+                    value = MediaFormatBuilder.formatBytes(summary.videoBytes),
+                    color = CyanBright,
+                    modifier = Modifier.weight(1f)
+                )
+                StorageMiniPill(
+                    label = "Audio (${summary.audioCount})",
+                    value = MediaFormatBuilder.formatBytes(summary.audioBytes),
+                    color = AudioGold,
+                    modifier = Modifier.weight(1f)
+                )
+                StorageMiniPill(
+                    label = "Free Space",
+                    value = summary.deviceFreeBytes?.let { MediaFormatBuilder.formatBytes(it) } ?: "—",
+                    color = NeonGreen,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageMiniPill(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        color = SurfaceElevated,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.25f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = value,
+                color = color,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+            Text(
+                text = label,
+                color = TextSecondary,
+                fontSize = 9.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -431,7 +650,17 @@ private fun LibraryItemCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(4.dp))
+                    if (item.uploader.isNotBlank()) {
+                        Text(
+                            text = item.uploader,
+                            color = CyanBright,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(3.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically

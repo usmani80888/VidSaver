@@ -2,14 +2,23 @@ package com.ahmednawaz.vidsaver.ui
 
 import android.app.Application
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.StatFs
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ahmednawaz.vidsaver.BuildConfig
 import com.ahmednawaz.vidsaver.VidSaverApp
+import com.ahmednawaz.vidsaver.domain.DuplicateMatch
+import com.ahmednawaz.vidsaver.domain.EngineDiagnostics
 import com.ahmednawaz.vidsaver.domain.InstagramEmbedExtractor
 import com.ahmednawaz.vidsaver.domain.LinkDetector
 import com.ahmednawaz.vidsaver.model.AppTab
+import com.ahmednawaz.vidsaver.model.DefaultQuality
 import com.ahmednawaz.vidsaver.model.DownloadOption
+import com.ahmednawaz.vidsaver.model.DownloadSettings
 import com.ahmednawaz.vidsaver.model.DownloadTask
+import com.ahmednawaz.vidsaver.model.DuplicatePrompt
 import com.ahmednawaz.vidsaver.model.EngineStatus
 import com.ahmednawaz.vidsaver.model.HistoryItem
 import com.ahmednawaz.vidsaver.model.MediaError
@@ -36,10 +45,17 @@ data class VidSaverUiState(
     val tasks: List<DownloadTask> = emptyList(),
     val activeDownloadCount: Int = 0,
     val history: List<HistoryItem> = emptyList(),
+    val deviceFreeBytes: Long? = null,
+    val settings: DownloadSettings = DownloadSettings(),
+    val isOnWifi: Boolean = true,
+    val lastErrorCategory: String? = null,
+    val pendingDuplicate: DuplicatePrompt? = null,
+    val shouldRequestNotificationPermission: Boolean = false,
     val isUpdatingEngine: Boolean = false,
     val updateMessage: String? = null,
     val hasAuthorizedCookies: Boolean = false,
     val cookieStatusMessage: String? = null,
+    val diagnosticsMessage: String? = null,
     val isConvertingLocal: Boolean = false,
     val convertProgress: Float = 0f,
     val convertStatus: String = "",
@@ -52,12 +68,15 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     private val app = application as VidSaverApp
     private val repository = app.repository
     private val downloadManager = app.downloadManager
+    private val settingsStore = app.settingsStore
+    private val networkMonitor = app.networkMonitor
 
     private val _uiState = MutableStateFlow(VidSaverUiState())
     val uiState: StateFlow<VidSaverUiState> = _uiState.asStateFlow()
 
     private var fetchJob: Job? = null
     private var lastAutoDetectedClipboardUrl: String? = null
+    private var notificationPromptedThisSession = false
 
     init {
         _uiState.update {
@@ -65,6 +84,10 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                 tasks = downloadManager.tasks.value,
                 activeDownloadCount = downloadManager.activeDownloadCount.value,
                 history = downloadManager.history.value,
+                deviceFreeBytes = readDeviceFreeBytes(),
+                settings = settingsStore.settings.value,
+                isOnWifi = networkMonitor.isOnWifi.value,
+                lastErrorCategory = downloadManager.lastErrorCategory.value,
                 hasAuthorizedCookies = repository.hasAuthorizedCookies()
             )
         }
@@ -82,7 +105,24 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
         }
         viewModelScope.launch {
             downloadManager.history.collect { history ->
-                _uiState.update { it.copy(history = history) }
+                _uiState.update {
+                    it.copy(history = history, deviceFreeBytes = readDeviceFreeBytes())
+                }
+            }
+        }
+        viewModelScope.launch {
+            downloadManager.lastErrorCategory.collect { category ->
+                _uiState.update { it.copy(lastErrorCategory = category) }
+            }
+        }
+        viewModelScope.launch {
+            settingsStore.settings.collect { settings ->
+                _uiState.update { it.copy(settings = settings) }
+            }
+        }
+        viewModelScope.launch {
+            networkMonitor.isOnWifi.collect { onWifi ->
+                _uiState.update { it.copy(isOnWifi = onWifi) }
             }
         }
 
@@ -111,7 +151,12 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun selectTab(tab: AppTab) {
-        _uiState.update { it.copy(selectedTab = tab) }
+        _uiState.update {
+            it.copy(
+                selectedTab = tab,
+                deviceFreeBytes = if (tab == AppTab.DOWNLOADS) readDeviceFreeBytes() else it.deviceFreeBytes
+            )
+        }
     }
 
     fun onUrlInputChange(value: String) {
@@ -198,6 +243,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
         val raw = overrideUrl ?: _uiState.value.urlInput
         val extracted = LinkDetector.extractUrl(raw)
         if (extracted == null) {
+            downloadManager.recordErrorCategory(MediaError.UnsupportedUrl().category)
             _uiState.update {
                 it.copy(activeError = MediaError.UnsupportedUrl())
             }
@@ -234,6 +280,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                 onFailure = { err ->
                     val mediaError = (err as? MediaException)?.mediaError
                         ?: InstagramEmbedExtractor.classifyError(err.message, platform)
+                    downloadManager.recordErrorCategory(mediaError.category)
                     _uiState.update {
                         it.copy(
                             isFetchingInfo = false,
@@ -247,19 +294,92 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
-     * Hands the download straight to the centralized background AppDownloadManager.
-     * Deliberately keeps the Main Screen completely clean (no progress card/banner/speed shown there).
+     * Checks for duplicate normalized URL + media type + quality before enqueueing.
+     * Deliberately keeps the Main Screen clean (no progress card/banner/speed shown there).
      */
-    fun startDownload(option: DownloadOption) {
+    fun startDownload(option: DownloadOption, force: Boolean = false) {
         val info = _uiState.value.mediaInfo ?: return
+        if (!force) {
+            val match = downloadManager.findDuplicate(info, option)
+            if (match != null) {
+                val prompt = when (match) {
+                    is DuplicateMatch.ActiveTask -> DuplicatePrompt(
+                        mediaInfo = info,
+                        option = option,
+                        existingTitle = match.task.fileName,
+                        existingQualityLabel = "${match.task.platform.displayName} • ${match.task.qualityTag}",
+                        isActiveOrPaused = true
+                    )
+                    is DuplicateMatch.CompletedItem -> DuplicatePrompt(
+                        mediaInfo = info,
+                        option = option,
+                        existingTitle = match.item.title,
+                        existingQualityLabel = "${match.item.platform.displayName} • ${match.item.qualityTag}",
+                        isActiveOrPaused = false
+                    )
+                }
+                _uiState.update { it.copy(pendingDuplicate = prompt) }
+                return
+            }
+        }
+
+        if (!notificationPromptedThisSession && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPromptedThisSession = true
+            _uiState.update { it.copy(shouldRequestNotificationPermission = true) }
+        }
         downloadManager.enqueue(info, option)
     }
+
+    fun consumeNotificationPermissionRequest() {
+        _uiState.update { it.copy(shouldRequestNotificationPermission = false) }
+    }
+
+    fun confirmDuplicateDownloadAgain() {
+        val prompt = _uiState.value.pendingDuplicate ?: return
+        _uiState.update { it.copy(pendingDuplicate = null) }
+        startDownload(prompt.option, force = true)
+    }
+
+    fun openDuplicateInLibrary() {
+        _uiState.update { it.copy(pendingDuplicate = null, selectedTab = AppTab.DOWNLOADS) }
+    }
+
+    fun dismissDuplicateDialog() {
+        _uiState.update { it.copy(pendingDuplicate = null) }
+    }
+
+    fun setDefaultQuality(quality: DefaultQuality) = settingsStore.setDefaultQuality(quality)
+    fun setWifiOnly(enabled: Boolean) = settingsStore.setWifiOnly(enabled)
+    fun setMaxParallelDownloads(limit: Int) = settingsStore.setMaxParallelDownloads(limit)
 
     fun pauseTask(taskId: String) = downloadManager.pause(taskId)
     fun resumeTask(taskId: String) = downloadManager.resume(taskId)
     fun retryTask(taskId: String) = downloadManager.retry(taskId)
     fun cancelTask(taskId: String) = downloadManager.cancel(taskId)
     fun removeTask(taskId: String) = downloadManager.remove(taskId)
+
+    fun buildDiagnosticsReport(): String {
+        val state = _uiState.value
+        val engineVer = (state.engineStatus as? EngineStatus.Ready)?.version
+        return EngineDiagnostics.buildDiagnosticsReport(
+            appVersion = BuildConfig.VERSION_NAME,
+            versionCode = BuildConfig.VERSION_CODE,
+            ytdlpVersion = engineVer,
+            androidVersion = Build.VERSION.RELEASE ?: "unknown",
+            sdkInt = Build.VERSION.SDK_INT,
+            deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+            lastErrorCategory = state.lastErrorCategory,
+            wifiOnly = state.settings.wifiOnly,
+            maxParallel = state.settings.maxParallelDownloads,
+            activeCount = state.tasks.count { it.status.isInDownloadingSection },
+            completedCount = state.history.size,
+            hasAuthorizedCookies = state.hasAuthorizedCookies
+        )
+    }
+
+    fun markDiagnosticsCopied() {
+        _uiState.update { it.copy(diagnosticsMessage = "Diagnostics copied (all secrets redacted).") }
+    }
 
     fun convertVideoUriToAudio(
         uri: Uri,
@@ -299,6 +419,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                     }
                 },
                 onFailure = { err ->
+                    downloadManager.recordErrorCategory("CONVERTER_ERROR")
                     _uiState.update {
                         it.copy(
                             isConvertingLocal = false,
@@ -332,6 +453,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                     }
                 },
                 onFailure = { err ->
+                    downloadManager.recordErrorCategory("ENGINE_UPDATE_ERROR")
                     _uiState.update {
                         it.copy(
                             isUpdatingEngine = false,
@@ -387,5 +509,11 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
 
     fun clearBanner() {
         _uiState.update { it.copy(infoBanner = null, activeError = null) }
+    }
+
+    private fun readDeviceFreeBytes(): Long? {
+        return runCatching {
+            StatFs(Environment.getDataDirectory().path).availableBytes
+        }.getOrNull()
     }
 }

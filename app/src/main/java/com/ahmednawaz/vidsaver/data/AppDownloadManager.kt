@@ -1,13 +1,17 @@
 package com.ahmednawaz.vidsaver.data
 
 import android.content.Context
+import com.ahmednawaz.vidsaver.domain.DuplicateDetector
+import com.ahmednawaz.vidsaver.domain.DuplicateMatch
 import com.ahmednawaz.vidsaver.domain.InstagramEmbedExtractor
+import com.ahmednawaz.vidsaver.domain.QueueScheduler
 import com.ahmednawaz.vidsaver.model.DownloadOption
 import com.ahmednawaz.vidsaver.model.DownloadStatus
 import com.ahmednawaz.vidsaver.model.DownloadTask
 import com.ahmednawaz.vidsaver.model.HistoryItem
 import com.ahmednawaz.vidsaver.model.MediaException
 import com.ahmednawaz.vidsaver.model.MediaInfoState
+import com.ahmednawaz.vidsaver.service.DownloadForegroundService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,18 +30,22 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Centralized application-scoped Download Manager shared across Download, Library, and Converter.
- * Runs in an application-level CoroutineScope so navigating between tabs or recreating the
- * Activity never interrupts active downloads.
+ * Centralized application-scoped Download Manager shared across Download, Library, Converter,
+ * and DownloadForegroundService. Enforces parallel download limits (1/2/3), Wi-Fi-only gating,
+ * duplicate detection, persistent task recovery, and honest real-byte telemetry.
  */
 class AppDownloadManager(
     context: Context,
-    private val repository: DownloadRepository
+    private val repository: DownloadRepository,
+    private val settingsStore: SettingsStore,
+    private val networkMonitor: NetworkMonitor
 ) {
+    private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val taskStore = TaskStore(context.applicationContext)
+    private val taskStore = TaskStore(appContext)
     private val taskJobs = ConcurrentHashMap<String, Job>()
     private val lastPersistTimeMs = ConcurrentHashMap<String, Long>()
+    private val scheduleLock = Any()
 
     private val _tasks = MutableStateFlow(taskStore.loadAll())
     val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
@@ -45,9 +53,44 @@ class AppDownloadManager(
     private val _history = MutableStateFlow(repository.loadHistory())
     val history: StateFlow<List<HistoryItem>> = _history.asStateFlow()
 
+    private val _lastErrorCategory = MutableStateFlow<String?>(
+        _tasks.value.firstOrNull { it.status == DownloadStatus.FAILED }?.errorCategory
+    )
+    val lastErrorCategory: StateFlow<String?> = _lastErrorCategory.asStateFlow()
+
     val activeDownloadCount: StateFlow<Int> = _tasks
         .map { list -> list.count { it.status.isActiveTransfer } }
         .stateIn(scope, SharingStarted.Eagerly, _tasks.value.count { it.status.isActiveTransfer })
+
+    init {
+        scope.launch {
+            networkMonitor.isOnWifi.collect {
+                refreshQueuedMessages()
+                schedulePendingDownloads()
+            }
+        }
+        scope.launch {
+            settingsStore.settings.collect {
+                refreshQueuedMessages()
+                schedulePendingDownloads()
+            }
+        }
+    }
+
+    fun recordErrorCategory(category: String?) {
+        if (!category.isNullOrBlank()) {
+            _lastErrorCategory.value = category
+        }
+    }
+
+    fun findDuplicate(mediaInfo: MediaInfoState, option: DownloadOption): DuplicateMatch? {
+        return DuplicateDetector.findDuplicate(
+            sourceUrl = mediaInfo.normalizedUrl.ifBlank { mediaInfo.sourceUrl },
+            option = option,
+            tasks = _tasks.value,
+            history = _history.value
+        )
+    }
 
     fun enqueue(mediaInfo: MediaInfoState, option: DownloadOption): DownloadTask {
         val taskId = "dl_${UUID.randomUUID().toString().take(8)}"
@@ -55,6 +98,10 @@ class AppDownloadManager(
         val cleanBase = MediaStoreSaver.sanitizeFilename(mediaInfo.title)
             .ifBlank { "${mediaInfo.platform.displayName}_video" }
         val fileName = "$cleanBase.${option.extension}"
+
+        val settings = settingsStore.settings.value
+        val onWifi = networkMonitor.refresh()
+        val initialMessage = QueueScheduler.queuedStatusMessage(settings.wifiOnly, onWifi)
 
         val task = DownloadTask(
             id = taskId,
@@ -66,16 +113,17 @@ class AppDownloadManager(
             mediaType = option.mediaType,
             qualityTag = option.qualityTag,
             thumbnailUrl = mediaInfo.thumbnailUrl,
-            status = DownloadStatus.DOWNLOADING,
+            status = DownloadStatus.QUEUED,
             totalBytes = option.estimatedSizeBytes ?: 0L,
-            statusMessage = "Connecting...",
+            statusMessage = initialMessage,
             tempDirPath = tempDir.absolutePath
         )
 
         _tasks.update { listOf(task) + it }
         persistTasks()
-        launchTaskJob(task)
-        return task
+        schedulePendingDownloads()
+        DownloadForegroundService.ensureRunning(appContext)
+        return _tasks.value.firstOrNull { it.id == taskId } ?: task
     }
 
     fun pause(taskId: String) {
@@ -91,19 +139,41 @@ class AppDownloadManager(
         }
         repository.cancelDownload(taskId)
         taskJobs.remove(taskId)?.cancel()
+        schedulePendingDownloads()
+    }
+
+    fun pauseAll() {
+        val ids = _tasks.value
+            .filter { it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED }
+            .map { it.id }
+        ids.forEach { pause(it) }
     }
 
     fun resume(taskId: String) {
         val task = _tasks.value.firstOrNull { it.id == taskId } ?: return
         if (task.status != DownloadStatus.PAUSED && task.status != DownloadStatus.FAILED) return
-        val updated = task.copy(
-            status = DownloadStatus.DOWNLOADING,
-            errorCategory = null,
-            errorMessage = null,
-            statusMessage = "Resuming..."
-        )
-        updateTask(taskId, forcePersist = true) { updated }
-        launchTaskJob(updated)
+        val settings = settingsStore.settings.value
+        val onWifi = networkMonitor.refresh()
+        updateTask(taskId, forcePersist = true) {
+            it.copy(
+                status = DownloadStatus.QUEUED,
+                errorCategory = null,
+                errorMessage = null,
+                speedBytesPerSec = 0L,
+                etaSeconds = -1L,
+                statusMessage = QueueScheduler.queuedStatusMessage(settings.wifiOnly, onWifi)
+            )
+        }
+        schedulePendingDownloads()
+        DownloadForegroundService.ensureRunning(appContext)
+    }
+
+    fun resumeAll() {
+        val ids = _tasks.value
+            .filter { it.status == DownloadStatus.PAUSED }
+            .sortedBy { it.createdAtMillis }
+            .map { it.id }
+        ids.forEach { resume(it) }
     }
 
     fun retry(taskId: String) = resume(taskId)
@@ -118,6 +188,14 @@ class AppDownloadManager(
         }
         _tasks.update { list -> list.filterNot { it.id == taskId } }
         persistTasks()
+        schedulePendingDownloads()
+    }
+
+    fun cancelAll() {
+        val ids = _tasks.value
+            .filter { it.status.isInDownloadingSection }
+            .map { it.id }
+        ids.forEach { cancel(it) }
     }
 
     fun remove(taskId: String) {
@@ -132,6 +210,7 @@ class AppDownloadManager(
         }
         _tasks.update { list -> list.filterNot { it.id == taskId } }
         persistTasks()
+        schedulePendingDownloads()
     }
 
     fun refreshHistory() {
@@ -140,6 +219,62 @@ class AppDownloadManager(
 
     fun deleteHistoryItem(item: HistoryItem) {
         _history.value = repository.deleteHistoryItem(item)
+    }
+
+    private fun refreshQueuedMessages() {
+        val settings = settingsStore.settings.value
+        val onWifi = networkMonitor.isOnWifi.value
+        val msg = QueueScheduler.queuedStatusMessage(settings.wifiOnly, onWifi)
+        var changed = false
+        _tasks.update { list ->
+            list.map { task ->
+                if (task.status == DownloadStatus.QUEUED && task.statusMessage != msg) {
+                    changed = true
+                    task.copy(statusMessage = msg)
+                } else {
+                    task
+                }
+            }
+        }
+        if (changed) persistTasks()
+    }
+
+    private fun schedulePendingDownloads() {
+        val toStart = synchronized(scheduleLock) {
+            val settings = settingsStore.settings.value
+            val onWifi = networkMonitor.isOnWifi.value
+            val nextIds = QueueScheduler.computeNextTasksToStart(
+                tasks = _tasks.value,
+                maxParallel = settings.maxParallelDownloads,
+                wifiOnly = settings.wifiOnly,
+                isOnWifi = onWifi
+            )
+            if (nextIds.isEmpty()) return@synchronized emptyList()
+
+            val idSet = nextIds.toSet()
+            val startedTasks = mutableListOf<DownloadTask>()
+            _tasks.update { list ->
+                list.map { task ->
+                    if (task.id in idSet && task.status == DownloadStatus.QUEUED) {
+                        val updated = task.copy(
+                            status = DownloadStatus.DOWNLOADING,
+                            statusMessage = "Connecting..."
+                        )
+                        startedTasks.add(updated)
+                        updated
+                    } else {
+                        task
+                    }
+                }
+            }
+            if (startedTasks.isNotEmpty()) persistTasks()
+            startedTasks
+        }
+
+        if (toStart.isNotEmpty()) {
+            DownloadForegroundService.ensureRunning(appContext)
+            toStart.forEach { launchTaskJob(it) }
+        }
     }
 
     private fun launchTaskJob(task: DownloadTask) {
@@ -178,10 +313,10 @@ class AppDownloadManager(
 
             result.fold(
                 onSuccess = {
-                    // Move out of Downloading/active task list directly into Completed (History)
                     _tasks.update { list -> list.filterNot { it.id == task.id } }
                     persistTasks()
                     _history.value = repository.loadHistory()
+                    DownloadForegroundService.postCompletedNotice(appContext, task.fileName, isError = false)
                 },
                 onFailure = { err ->
                     if (err is CancellationException) return@fold
@@ -191,6 +326,7 @@ class AppDownloadManager(
                     }
                     val classified = (err as? MediaException)?.mediaError
                         ?: InstagramEmbedExtractor.classifyError(err.message, task.platform)
+                    _lastErrorCategory.value = classified.category
                     updateTask(task.id, forcePersist = true) { current ->
                         current.copy(
                             status = DownloadStatus.FAILED,
@@ -201,8 +337,16 @@ class AppDownloadManager(
                             errorMessage = classified.userMessage
                         )
                     }
+                    DownloadForegroundService.postCompletedNotice(
+                        appContext,
+                        "${task.fileName}: ${classified.userTitle}",
+                        isError = true
+                    )
                 }
             )
+
+            // Free slot -> automatically promote the next waiting QUEUED download in FIFO order
+            schedulePendingDownloads()
         }
         taskJobs[task.id] = job
     }

@@ -37,7 +37,8 @@ class HistoryStore(context: Context) {
                             mediaUriString = obj.optString("mediaUriString"),
                             localPath = obj.optString("localPath"),
                             thumbnailUrl = obj.optString("thumbnailUrl").takeIf { it.isNotBlank() },
-                            timestampMillis = obj.optLong("timestampMillis", 0L)
+                            timestampMillis = obj.optLong("timestampMillis", 0L),
+                            uploader = obj.optString("uploader", "")
                         )
                     )
                 }
@@ -74,6 +75,7 @@ class HistoryStore(context: Context) {
                     put("localPath", item.localPath)
                     put("thumbnailUrl", item.thumbnailUrl.orEmpty())
                     put("timestampMillis", item.timestampMillis)
+                    put("uploader", item.uploader)
                 }
             )
         }
