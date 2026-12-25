@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
+import com.ahmednawaz.vidsaver.R
+import com.ahmednawaz.vidsaver.domain.EngineDiagnostics
 import com.ahmednawaz.vidsaver.domain.InstagramEmbedExtractor
 import com.ahmednawaz.vidsaver.domain.InstagramFallbackResult
 import com.ahmednawaz.vidsaver.domain.LinkDetector
@@ -22,6 +24,7 @@ import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -43,13 +46,71 @@ data class ProgressSnapshot(
 
 class DownloadRepository(private val context: Context) {
 
-    private val tag = "DownloadRepository"
+    private val tag = "VidSaverEngine"
     private val historyStore = HistoryStore(context)
 
     @Volatile
     private var initialized = false
 
+    @Volatile
+    private var activeYtDlpVersion: String? = null
+
+    private val cookiesFile: File
+        get() = File(context.noBackupFilesDir, "auth/cookies.txt")
+
+    private val ytdlpBinaryFile: File
+        get() = File(context.noBackupFilesDir, "youtubedl-android/yt-dlp/yt-dlp")
+
+    companion object {
+        const val BUNDLED_YTDLP_VERSION = "2026.12.12"
+        private const val MAX_FETCH_RETRIES = 2
+    }
+
     fun loadHistory(): List<HistoryItem> = historyStore.loadAll()
+
+    fun hasAuthorizedCookies(): Boolean {
+        return cookiesFile.exists() && cookiesFile.length() > 0L
+    }
+
+    /**
+     * Imports user-provided Netscape cookies.txt into app-private noBackupFilesDir.
+     * Validates format strictly and never logs cookie values.
+     */
+    suspend fun importAuthorizedCookies(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val content = context.contentResolver.openInputStream(uri)?.use { stream ->
+                val bytes = stream.readBytes()
+                if (bytes.size > 512_000) {
+                    throw IllegalArgumentException("Cookie file is too large (max 512 KB).")
+                }
+                bytes.toString(Charsets.UTF_8)
+            } ?: throw IllegalArgumentException("Could not open the selected file.")
+
+            if (!EngineDiagnostics.isValidNetscapeCookies(content)) {
+                throw IllegalArgumentException("Invalid format. Please select a Netscape-format cookies.txt file.")
+            }
+
+            cookiesFile.parentFile?.mkdirs()
+            val temp = File(cookiesFile.parentFile, "cookies.tmp")
+            temp.writeText(content, Charsets.UTF_8)
+            if (cookiesFile.exists()) cookiesFile.delete()
+            if (!temp.renameTo(cookiesFile)) {
+                temp.copyTo(cookiesFile, overwrite = true)
+                temp.delete()
+            }
+            Log.i(tag, "Authorized cookies file imported (${cookiesFile.length()} bytes)")
+            "Authorized cookies imported securely (stored on-device only)."
+        }
+    }
+
+    fun removeAuthorizedCookies() {
+        runCatching {
+            if (cookiesFile.exists()) {
+                cookiesFile.delete()
+                Log.i(tag, "Authorized cookies file removed")
+            }
+        }
+    }
 
     fun deleteHistoryItem(item: HistoryItem): List<HistoryItem> {
         runCatching {
@@ -73,16 +134,55 @@ class DownloadRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Initializes youtubedl-android and FFmpeg, and forcefully upgrades any stale
+     * installed yt-dlp binary (e.g. 2025.11.12 left over from v1.0.0/v1.1.0) to our
+     * bundled 2026.12.12 binary.
+     */
     suspend fun initializeEngine(): Result<String?> = withContext(Dispatchers.IO) {
         runCatching {
             if (!initialized) {
                 YoutubeDL.getInstance().init(context.applicationContext)
                 FFmpeg.getInstance().init(context.applicationContext)
+                ensureLatestBundledYtDlp()
                 initialized = true
             }
-            YoutubeDL.getInstance().version(context.applicationContext)
+            val realVersion = EngineDiagnostics.readYtDlpVersionFromArchive(ytdlpBinaryFile)
+                ?: YoutubeDL.getInstance().version(context.applicationContext)
+                ?: BUNDLED_YTDLP_VERSION
+            activeYtDlpVersion = realVersion
+            Log.i(tag, "Engine ready: yt-dlp=$realVersion, cookiesLoaded=${hasAuthorizedCookies()}")
+            realVersion
         }.onFailure {
-            Log.e(tag, "Failed to initialize yt-dlp/ffmpeg", it)
+            Log.e(tag, "Failed to initialize yt-dlp/ffmpeg: ${EngineDiagnostics.redactSecrets(it.message)}")
+        }
+    }
+
+    private fun ensureLatestBundledYtDlp() {
+        val installedVer = EngineDiagnostics.readYtDlpVersionFromArchive(ytdlpBinaryFile)
+        val needsUpgrade = EngineDiagnostics.compareVersions(installedVer, BUNDLED_YTDLP_VERSION) < 0
+        Log.i(tag, "Checking yt-dlp version: installed=$installedVer, bundled=$BUNDLED_YTDLP_VERSION, upgrade=$needsUpgrade")
+        if (needsUpgrade) {
+            val targetDir = ytdlpBinaryFile.parentFile ?: return
+            targetDir.mkdirs()
+            val tempFile = File(targetDir, "yt-dlp.upgrading")
+            context.resources.openRawResource(R.raw.ytdlp).use { input ->
+                FileOutputStream(tempFile).use { out ->
+                    input.copyTo(out, bufferSize = 64 * 1024)
+                }
+            }
+            if (ytdlpBinaryFile.exists()) ytdlpBinaryFile.delete()
+            if (!tempFile.renameTo(ytdlpBinaryFile)) {
+                tempFile.copyTo(ytdlpBinaryFile, overwrite = true)
+                tempFile.delete()
+            }
+            context.applicationContext
+                .getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE)
+                .edit()
+                .putString("dlpVersion", BUNDLED_YTDLP_VERSION)
+                .putString("dlpVersionName", BUNDLED_YTDLP_VERSION)
+                .apply()
+            Log.i(tag, "Upgraded on-device yt-dlp from ${installedVer ?: "none"} -> $BUNDLED_YTDLP_VERSION")
         }
     }
 
@@ -91,18 +191,18 @@ class DownloadRepository(private val context: Context) {
             if (!initialized) {
                 initializeEngine().getOrThrow()
             }
+            val beforeVer = EngineDiagnostics.readYtDlpVersionFromArchive(ytdlpBinaryFile) ?: activeYtDlpVersion
             val status = YoutubeDL.getInstance()
                 .updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
+            val afterVer = EngineDiagnostics.readYtDlpVersionFromArchive(ytdlpBinaryFile)
+                ?: YoutubeDL.getInstance().version(context.applicationContext)
+                ?: BUNDLED_YTDLP_VERSION
+            activeYtDlpVersion = afterVer
+            Log.i(tag, "yt-dlp update result: $status ($beforeVer -> $afterVer)")
             when (status) {
-                YoutubeDL.UpdateStatus.DONE -> {
-                    val ver = YoutubeDL.getInstance().version(context.applicationContext).orEmpty()
-                    "Engine updated successfully ($ver)"
-                }
-                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> {
-                    val ver = YoutubeDL.getInstance().version(context.applicationContext).orEmpty()
-                    "Already on the latest version ($ver)"
-                }
-                else -> "Update did not complete. Please try again."
+                YoutubeDL.UpdateStatus.DONE -> "Engine updated successfully ($afterVer)"
+                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "Already on the latest version ($afterVer)"
+                else -> "Update did not complete. Current version: $afterVer"
             }
         }
     }
@@ -116,81 +216,113 @@ class DownloadRepository(private val context: Context) {
             return@withContext Result.failure(MediaException(MediaError.UnsupportedUrl()))
         }
 
-        // Normalize tracking params, /reels/, /username/reel/, instagr.am, and resolve IG /share/ redirects
         var canonicalUrl = LinkDetector.normalizeUrl(extracted)
         if (platform == Platform.INSTAGRAM && LinkDetector.isInstagramShareLink(canonicalUrl)) {
             canonicalUrl = InstagramEmbedExtractor.resolveShareRedirect(canonicalUrl)
         }
 
-        // Primary path: yt-dlp with coherent default fingerprint (no custom UA override)
-        val ytdlpResult = runCatching {
-            if (!initialized) {
-                initializeEngine().getOrThrow()
+        if (!initialized) {
+            initializeEngine().getOrElse {
+                return@withContext Result.failure(
+                    MediaException(MediaError.ExtractorError("Engine initialization failed: ${it.message}"), it)
+                )
             }
-            val request = YoutubeDLRequest(canonicalUrl).apply {
-                addOption("--no-playlist")
-                addOption("--no-warnings")
-                addOption("--geo-bypass")
-                addOption("--socket-timeout", "20")
-                addOption("--retries", "2")
-            }
+        }
 
-            val info = YoutubeDL.getInstance().getInfo(request)
-            val title = info.title?.takeIf { it.isNotBlank() } ?: "Untitled Video"
-            val description = info.description.orEmpty().trim()
-            val uploader = info.uploader?.takeIf { it.isNotBlank() } ?: platform.displayName
-            val isVertical = MediaFormatBuilder.detectIsVertical(info, canonicalUrl)
+        val ver = activeYtDlpVersion ?: EngineDiagnostics.readYtDlpVersionFromArchive(ytdlpBinaryFile)
+        var lastError: Throwable? = null
+        var lastClassified: MediaError? = null
 
-            MediaInfoState(
-                sourceUrl = extracted,
-                normalizedUrl = canonicalUrl,
-                platform = platform,
-                contentKind = LinkDetector.detectContentKind(canonicalUrl, platform),
-                isVertical = isVertical,
-                resolutionLabel = MediaFormatBuilder.detectResolutionSummary(info, isVertical),
-                title = title,
-                description = description,
-                uploader = uploader,
-                viewCount = info.viewCount?.toLongOrNull()?.takeIf { it > 0L },
-                likeCount = info.likeCount?.toLongOrNull()?.takeIf { it > 0L },
-                uploadDate = LinkDetector.formatUploadDate(info.uploadDate),
-                thumbnailUrl = info.thumbnail?.takeIf { it.startsWith("http") },
-                durationSeconds = info.duration.toLong().coerceAtLeast(0L),
-                previewStreamUrl = MediaFormatBuilder.pickPreviewStreamUrl(info),
-                videoOptions = MediaFormatBuilder.buildVideoOptions(info),
-                audioOptions = MediaFormatBuilder.buildAudioOptions(info),
-                directFallbackUsed = false
+        // Retry with exponential backoff for transient rate-limit / network blips
+        for (attempt in 1..(MAX_FETCH_RETRIES + 1)) {
+            currentCoroutineContext().ensureActive()
+            Log.d(
+                tag,
+                "fetchMediaInfo attempt=$attempt platform=$platform ytdlp=$ver cookies=${hasAuthorizedCookies()} url=${EngineDiagnostics.redactSecrets(canonicalUrl)}"
             )
+
+            val ytdlpResult = runCatching {
+                val request = YoutubeDLRequest(canonicalUrl).apply {
+                    addOption("--no-playlist")
+                    addOption("--no-warnings")
+                    addOption("--geo-bypass")
+                    addOption("--socket-timeout", "20")
+                    addOption("--retries", "2")
+                    if (hasAuthorizedCookies()) {
+                        addOption("--cookies", cookiesFile.absolutePath)
+                    }
+                }
+
+                val info = YoutubeDL.getInstance().getInfo(request)
+                val title = info.title?.takeIf { it.isNotBlank() } ?: "Untitled Video"
+                val description = info.description.orEmpty().trim()
+                val uploader = info.uploader?.takeIf { it.isNotBlank() } ?: platform.displayName
+                val isVertical = MediaFormatBuilder.detectIsVertical(info, canonicalUrl)
+
+                MediaInfoState(
+                    sourceUrl = extracted,
+                    normalizedUrl = canonicalUrl,
+                    platform = platform,
+                    contentKind = LinkDetector.detectContentKind(canonicalUrl, platform),
+                    isVertical = isVertical,
+                    resolutionLabel = MediaFormatBuilder.detectResolutionSummary(info, isVertical),
+                    title = title,
+                    description = description,
+                    uploader = uploader,
+                    viewCount = info.viewCount?.toLongOrNull()?.takeIf { it > 0L },
+                    likeCount = info.likeCount?.toLongOrNull()?.takeIf { it > 0L },
+                    uploadDate = LinkDetector.formatUploadDate(info.uploadDate),
+                    thumbnailUrl = info.thumbnail?.takeIf { it.startsWith("http") },
+                    durationSeconds = info.duration.toLong().coerceAtLeast(0L),
+                    previewStreamUrl = MediaFormatBuilder.pickPreviewStreamUrl(info),
+                    videoOptions = MediaFormatBuilder.buildVideoOptions(info),
+                    audioOptions = MediaFormatBuilder.buildAudioOptions(info),
+                    directFallbackUsed = false
+                )
+            }
+
+            if (ytdlpResult.isSuccess) {
+                Log.i(tag, "fetchMediaInfo SUCCESS platform=$platform ytdlp=$ver")
+                return@withContext ytdlpResult
+            }
+
+            lastError = ytdlpResult.exceptionOrNull()
+            val redactedErr = EngineDiagnostics.redactSecrets(lastError?.message)
+            val classified = InstagramEmbedExtractor.classifyError(redactedErr, platform, ver)
+            lastClassified = classified
+            Log.w(tag, "fetchMediaInfo FAILED attempt=$attempt category=${classified.category} msg=${redactedErr.take(220)}")
+
+            val shouldRetry = (classified is MediaError.RateLimited || classified is MediaError.NetworkError) &&
+                attempt <= MAX_FETCH_RETRIES
+            if (shouldRetry) {
+                val backoffMs = 1500L * attempt
+                Log.d(tag, "Retrying after ${backoffMs}ms backoff...")
+                delay(backoffMs)
+            } else {
+                break
+            }
         }
 
-        if (ytdlpResult.isSuccess) {
-            return@withContext ytdlpResult
-        }
-
-        val rawError = ytdlpResult.exceptionOrNull()?.message.orEmpty()
-        Log.w(tag, "yt-dlp failed for $canonicalUrl: $rawError")
-        val classified = InstagramEmbedExtractor.classifyError(rawError, platform)
-
-        // Public-only fallback for Instagram when yt-dlp hits rate-limit / soft login wall / extractor mismatch
+        // Public-only embed fallback for Instagram if yt-dlp could not access a public post
         if (platform == Platform.INSTAGRAM &&
-            classified !is MediaError.NetworkError &&
-            classified !is MediaError.PrivateAccount
+            lastClassified !is MediaError.NetworkError &&
+            lastClassified !is MediaError.PrivateAccount
         ) {
+            Log.i(tag, "Trying Instagram public embed fallback for ${EngineDiagnostics.redactSecrets(canonicalUrl)}")
             when (val fallback = InstagramEmbedExtractor.fetchPublicEmbed(canonicalUrl)) {
                 is InstagramFallbackResult.Success -> return@withContext Result.success(fallback.mediaInfo)
                 is InstagramFallbackResult.Failure -> {
-                    return@withContext Result.failure(MediaException(fallback.error, ytdlpResult.exceptionOrNull()))
+                    Log.w(tag, "Instagram embed fallback failed: ${fallback.error.category}")
+                    // Prefer the primary classified error when it is more specific (e.g. OutdatedExtractor)
+                    val bestErr = if (lastClassified is MediaError.OutdatedExtractor) lastClassified else fallback.error
+                    return@withContext Result.failure(MediaException(bestErr, lastError))
                 }
             }
         }
 
-        Result.failure(MediaException(classified, ytdlpResult.exceptionOrNull()))
+        Result.failure(MediaException(lastClassified ?: MediaError.ExtractorError(""), lastError))
     }
 
-    /**
-     * Downloads a media item with real-time byte count, speed, and ETA.
-     * Supports real Pause/Resume by keeping [tempDir] intact on pause (doCleanupOnFailure = false).
-     */
     suspend fun downloadMedia(
         taskId: String,
         mediaInfo: MediaInfoState,
@@ -223,7 +355,6 @@ class DownloadRepository(private val context: Context) {
                 )
             }
 
-            // Strictly verify output file exists and is non-empty before reporting success
             if (!outputFile.exists() || outputFile.length() <= 0L) {
                 throw MediaException(
                     MediaError.ExtractorError("Downloaded file is empty or missing. Please retry.")
@@ -267,17 +398,18 @@ class DownloadRepository(private val context: Context) {
                 timestampMillis = System.currentTimeMillis()
             )
             historyStore.add(historyItem)
-            // Only remove temp directory once the file is verified & saved to MediaStore
             runCatching { tempDir.deleteRecursively() }
+            Log.i(tag, "downloadMedia SUCCESS task=$taskId bytes=${saved.sizeBytes} ext=$finalExt")
             Result.success(historyItem)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: MediaException) {
-            Log.e(tag, "Download failed (classified): ${e.mediaError.userTitle}", e)
+            Log.e(tag, "downloadMedia FAILED category=${e.mediaError.category}")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(tag, "Download failed", e)
-            val classified = InstagramEmbedExtractor.classifyError(e.message, mediaInfo.platform)
+            val redacted = EngineDiagnostics.redactSecrets(e.message)
+            val classified = InstagramEmbedExtractor.classifyError(redacted, mediaInfo.platform, activeYtDlpVersion)
+            Log.e(tag, "downloadMedia FAILED category=${classified.category} msg=${redacted.take(200)}")
             Result.failure(MediaException(classified, e))
         }
     }
@@ -304,7 +436,11 @@ class DownloadRepository(private val context: Context) {
             addOption("--socket-timeout", "20")
             addOption("--retries", "3")
             addOption("--fragment-retries", "3")
+            addOption("--retry-sleep", "http:exp=1:8")
             addOption("--progress-template", ProgressParser.YT_DLP_PROGRESS_TEMPLATE)
+            if (hasAuthorizedCookies()) {
+                addOption("--cookies", cookiesFile.absolutePath)
+            }
             addOption("-o", outputTemplate)
 
             if (option.mediaType == MediaType.AUDIO) {
@@ -388,10 +524,6 @@ class DownloadRepository(private val context: Context) {
             )
     }
 
-    /**
-     * Streams a public direct media URL (e.g., Instagram public embed MP4) with HTTP Range resume
-     * support, real byte counting, real KB/s / MB/s speed, real ETA, and optional FFmpeg audio extraction.
-     */
     private suspend fun downloadDirectMedia(
         directUrl: String,
         baseTitle: String,
@@ -420,13 +552,11 @@ class DownloadRepository(private val context: Context) {
             val code = conn.responseCode
             if (code == 403 || code == 410 || code == 404) {
                 throw MediaException(
-                    MediaError.ExpiredOrUnavailable("Media URL expired (HTTP $code). Reload the video and try again.")
+                    MediaError.ExpiredMediaUrl("Media URL expired (HTTP $code). Reload the video and try again.")
                 )
             }
             if (code !in 200..299 && code != 206) {
-                throw MediaException(
-                    MediaError.NetworkError("Server returned HTTP $code")
-                )
+                throw MediaException(MediaError.NetworkError("Server returned HTTP $code"))
             }
 
             val isResume = code == 206 && existingBytes > 0L
@@ -444,11 +574,7 @@ class DownloadRepository(private val context: Context) {
 
             conn.inputStream.use { input ->
                 RandomAccessFile(rawVideoFile, "rw").use { raf ->
-                    if (isResume) {
-                        raf.seek(existingBytes)
-                    } else {
-                        raf.setLength(0L)
-                    }
+                    if (isResume) raf.seek(existingBytes) else raf.setLength(0L)
                     var sessionBytes = 0L
                     while (true) {
                         currentCoroutineContext().ensureActive()
@@ -495,9 +621,7 @@ class DownloadRepository(private val context: Context) {
         }
 
         if (option.mediaType == MediaType.AUDIO) {
-            if (!initialized) {
-                initializeEngine().getOrThrow()
-            }
+            if (!initialized) initializeEngine().getOrThrow()
             val finalSize = completedMp4.length()
             onProgress(
                 ProgressSnapshot(
@@ -529,9 +653,7 @@ class DownloadRepository(private val context: Context) {
     ): Result<HistoryItem> = withContext(Dispatchers.IO) {
         val tempDir = File(context.getExternalFilesDir(null), "VidSaver/conv_${UUID.randomUUID()}")
         try {
-            if (!initialized) {
-                initializeEngine().getOrThrow()
-            }
+            if (!initialized) initializeEngine().getOrThrow()
             tempDir.mkdirs()
 
             onProgress(10f, "Reading video file...")
@@ -585,7 +707,7 @@ class DownloadRepository(private val context: Context) {
             onProgress(100f, "Audio ready!")
             Result.success(item)
         } catch (e: Exception) {
-            Log.e(tag, "Audio conversion failed", e)
+            Log.e(tag, "Audio conversion failed: ${EngineDiagnostics.redactSecrets(e.message)}")
             Result.failure(e)
         } finally {
             runCatching { tempDir.deleteRecursively() }
@@ -636,7 +758,7 @@ class DownloadRepository(private val context: Context) {
         val logOutput = process.inputStream.bufferedReader().readText()
         val exitCode = process.waitFor()
         if (exitCode != 0) {
-            Log.e(tag, "FFmpeg exited with $exitCode: ${logOutput.takeLast(500)}")
+            Log.e(tag, "FFmpeg exited with $exitCode: ${EngineDiagnostics.redactSecrets(logOutput.takeLast(500))}")
             throw IllegalStateException("Audio conversion failed (code $exitCode).")
         }
     }

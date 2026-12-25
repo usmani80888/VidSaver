@@ -797,6 +797,7 @@ fun ErrorDetailCard(
     message: String,
     canRetry: Boolean,
     suggestUpdate: Boolean,
+    suggestAuth: Boolean = false,
     onRetry: () -> Unit,
     onOpenUpdater: () -> Unit,
     onDismiss: () -> Unit
@@ -828,7 +829,7 @@ fun ErrorDetailCard(
                     Icon(Icons.Rounded.Close, "Dismiss", tint = TextSecondary, modifier = Modifier.size(16.dp))
                 }
             }
-            if (canRetry || suggestUpdate) {
+            if (canRetry || suggestUpdate || suggestAuth) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (canRetry) {
                         SmallActionPill(
@@ -843,6 +844,14 @@ fun ErrorDetailCard(
                             icon = Icons.Rounded.CheckCircle,
                             label = "Update yt-dlp",
                             color = PurpleBright,
+                            onClick = onOpenUpdater
+                        )
+                    }
+                    if (suggestAuth) {
+                        SmallActionPill(
+                            icon = Icons.Rounded.Link,
+                            label = "Cookies",
+                            color = AudioGold,
                             onClick = onOpenUpdater
                         )
                     }

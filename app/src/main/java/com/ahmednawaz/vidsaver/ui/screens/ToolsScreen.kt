@@ -73,7 +73,9 @@ fun ToolsScreen(
     uiState: VidSaverUiState,
     bottomContentPadding: PaddingValues,
     onPickVideoAndConvert: (Uri, Int, String) -> Unit,
-    onUpdateEngine: () -> Unit
+    onUpdateEngine: () -> Unit,
+    onImportCookies: (Uri) -> Unit,
+    onRemoveCookies: () -> Unit
 ) {
     var selectedBitrate by remember { mutableIntStateOf(320) }
     var selectedExt by remember { mutableStateOf("mp3") }
@@ -83,6 +85,14 @@ fun ToolsScreen(
     ) { uri: Uri? ->
         if (uri != null) {
             onPickVideoAndConvert(uri, selectedBitrate, selectedExt)
+        }
+    }
+
+    val cookiesPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onImportCookies(uri)
         }
     }
 
@@ -325,6 +335,92 @@ fun ToolsScreen(
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Update yt-dlp Engine", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Optional Authorized Cookies (for user-accessible login-gated content)
+        item {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentBorder = if (uiState.hasAuthorizedCookies) NeonGreen else AudioGold.copy(alpha = 0.65f)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Authorized Cookies (Optional)",
+                            color = TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Surface(
+                            color = if (uiState.hasAuthorizedCookies) EmeraldSoft else SurfaceCardHigh,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = if (uiState.hasAuthorizedCookies) "Connected" else "Not set",
+                                color = if (uiState.hasAuthorizedCookies) NeonGreen else TextSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Only needed when a platform requires login for content your own account can view. Stored strictly in app-private no-backup storage; never uploaded or logged.",
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp
+                    )
+
+                    if (!uiState.cookieStatusMessage.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            color = SurfaceElevated,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = uiState.cookieStatusMessage,
+                                color = if (uiState.hasAuthorizedCookies) NeonGreen else TextPrimary,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(9.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { cookiesPicker.launch(arrayOf("text/plain", "*/*")) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, AudioGold.copy(alpha = 0.6f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AudioGold)
+                        ) {
+                            Text("Import cookies.txt", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                        if (uiState.hasAuthorizedCookies) {
+                            OutlinedButton(
+                                onClick = onRemoveCookies,
+                                modifier = Modifier.height(42.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, Color(0xFFF87171).copy(alpha = 0.6f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF87171))
+                            ) {
+                                Text("Remove", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
                         }
                     }
                 }

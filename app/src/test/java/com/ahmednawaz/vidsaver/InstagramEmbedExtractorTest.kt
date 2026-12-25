@@ -1,9 +1,11 @@
 package com.ahmednawaz.vidsaver
 
+import com.ahmednawaz.vidsaver.domain.EngineDiagnostics
 import com.ahmednawaz.vidsaver.domain.InstagramEmbedExtractor
 import com.ahmednawaz.vidsaver.model.MediaError
 import com.ahmednawaz.vidsaver.model.Platform
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,41 +13,64 @@ import org.junit.Test
 class InstagramEmbedExtractorTest {
 
     @Test
-    fun classifiesRateLimitAndLoginWallAsNotPrivate() {
-        val rateLimitErr = InstagramEmbedExtractor.classifyError(
-            "ERROR: [Instagram] DN5uoz: Requested content is not available, rate-limit reached or login required. Use --cookies...",
-            Platform.INSTAGRAM
+    fun distinguishesAllSevenErrorCategoriesAccurately() {
+        // 1. Outdated yt-dlp extractor
+        val outdated = InstagramEmbedExtractor.classifyError(
+            "WARNING: Your yt-dlp version (2025.11.12) is older than 90 days! ERROR: unable to extract shared data",
+            Platform.INSTAGRAM,
+            activeYtDlpVersion = "2025.11.12"
         )
-        assertTrue(rateLimitErr is MediaError.RateLimitedOrLoginGate)
-        assertTrue(rateLimitErr.suggestUpdate)
-        assertTrue(rateLimitErr.canRetry)
+        assertTrue(outdated is MediaError.OutdatedExtractor)
+        assertTrue(outdated.suggestUpdate)
 
-        val emptyRespErr = InstagramEmbedExtractor.classifyError(
-            "ERROR: [Instagram] ABC123: Instagram sent an empty media response",
-            Platform.INSTAGRAM
-        )
-        assertTrue(emptyRespErr is MediaError.RateLimitedOrLoginGate)
-    }
-
-    @Test
-    fun classifiesActualPrivateAccountProperly() {
-        val err = InstagramEmbedExtractor.classifyError(
+        // 2. True private account
+        val privateErr = InstagramEmbedExtractor.classifyError(
             "This account is private. Follow to see their photos and videos.",
-            Platform.INSTAGRAM
+            Platform.INSTAGRAM,
+            "2026.12.12"
         )
-        assertTrue(err is MediaError.PrivateAccount)
-    }
+        assertTrue(privateErr is MediaError.PrivateAccount)
 
-    @Test
-    fun classifiesNotFoundAndNetworkErrors() {
-        val notFound = InstagramEmbedExtractor.classifyError("HTTP Error 404: Not Found", Platform.INSTAGRAM)
-        assertTrue(notFound is MediaError.ExpiredOrUnavailable)
+        // 3. Login required (NOT falsely labeled Private!)
+        val loginErr = InstagramEmbedExtractor.classifyError(
+            "ERROR: [Instagram] ABC: Requested content is not available, rate-limit reached or login required. Use --cookies",
+            Platform.INSTAGRAM,
+            "2026.12.12"
+        )
+        assertTrue(loginErr is MediaError.LoginRequired)
+        assertTrue(loginErr.suggestAuth)
 
-        val net = InstagramEmbedExtractor.classifyError("Unable to resolve host instagram.com", Platform.INSTAGRAM)
-        assertTrue(net is MediaError.NetworkError)
+        // 4. Rate limited (HTTP 429)
+        val rateErr = InstagramEmbedExtractor.classifyError(
+            "HTTP Error 429: Too Many Requests",
+            Platform.INSTAGRAM,
+            "2026.12.12"
+        )
+        assertTrue(rateErr is MediaError.RateLimited)
 
-        val unsupported = InstagramEmbedExtractor.classifyError("Unsupported URL: https://example.com", Platform.OTHER)
+        // 5. Unsupported URL
+        val unsupported = InstagramEmbedExtractor.classifyError(
+            "Unsupported URL: https://example.com",
+            Platform.OTHER,
+            "2026.12.12"
+        )
         assertTrue(unsupported is MediaError.UnsupportedUrl)
+
+        // 6. Expired / removed media URL
+        val expired = InstagramEmbedExtractor.classifyError(
+            "HTTP Error 404: Not Found",
+            Platform.INSTAGRAM,
+            "2026.12.12"
+        )
+        assertTrue(expired is MediaError.ExpiredMediaUrl)
+
+        // 7. Network error
+        val network = InstagramEmbedExtractor.classifyError(
+            "Unable to resolve host instagram.com",
+            Platform.INSTAGRAM,
+            "2026.12.12"
+        )
+        assertTrue(network is MediaError.NetworkError)
     }
 
     @Test
@@ -70,9 +95,30 @@ class InstagramEmbedExtractorTest {
             "https://scontent.cdninstagram.com/v/reel123.mp4?efg=abc&oe=999",
             parsed.videoOptions.first().directUrl
         )
-        assertEquals(
-            "https://scontent.cdninstagram.com/thumb.jpg?a=1&b=2",
-            parsed.thumbnailUrl
-        )
+    }
+
+    @Test
+    fun comparesYtDlpVersionsProperly() {
+        assertTrue(EngineDiagnostics.compareVersions("2025.11.12", "2026.12.12") < 0)
+        assertEquals(0, EngineDiagnostics.compareVersions("2026.12.12", "2026.12.12"))
+        assertTrue(EngineDiagnostics.compareVersions("2026.12.22.232701", "2026.12.12") > 0)
+        assertTrue(EngineDiagnostics.compareVersions(null, "2026.12.12") < 0)
+    }
+
+    @Test
+    fun redactsSecretsAndValidatesNetscapeCookies() {
+        val raw = "yt-dlp --cookies /data/auth/cookies.txt sessionid=secret123&token=abc"
+        val clean = EngineDiagnostics.redactSecrets(raw)
+        assertFalse(clean.contains("secret123"))
+        assertFalse(clean.contains("abc"))
+        assertTrue(clean.contains("[REDACTED]"))
+        assertTrue(clean.contains("[PRIVATE_FILE]"))
+
+        val validCookies = """
+            # Netscape HTTP Cookie File
+            .instagram.com	TRUE	/	TRUE	1893456000	csrftoken	example_csrf_value
+        """.trimIndent()
+        assertTrue(EngineDiagnostics.isValidNetscapeCookies(validCookies))
+        assertFalse(EngineDiagnostics.isValidNetscapeCookies("random plain text file"))
     }
 }

@@ -15,8 +15,8 @@ sealed class InstagramFallbackResult {
 }
 
 /**
- * Resolves public Instagram share links and parses Instagram's official unauthenticated
- * embed page as a fallback when yt-dlp encounters outdated extractor or soft login walls.
+ * Resolves public Instagram share links, parses Instagram's official unauthenticated
+ * embed page as a secondary fallback, and accurately classifies all 7 error types.
  *
  * Strictly public-only: never bypasses private accounts, authentication, or access controls.
  */
@@ -52,9 +52,6 @@ object InstagramEmbedExtractor {
         RegexOption.IGNORE_CASE
     )
 
-    /**
-     * Resolves HTTP 301/302 redirect for /share/... links without sending cookies or auth headers.
-     */
     fun resolveShareRedirect(url: String): String {
         if (!LinkDetector.isInstagramShareLink(url)) return url
         return runCatching {
@@ -78,7 +75,6 @@ object InstagramEmbedExtractor {
                     } else {
                         URL(URL(current), location).toString()
                     }
-                    // Stop if Instagram redirected straight to the login wall
                     if (resolved.contains("/accounts/login", ignoreCase = true)) {
                         return url
                     }
@@ -94,16 +90,13 @@ object InstagramEmbedExtractor {
         }.getOrDefault(url)
     }
 
-    /**
-     * Fetches public Instagram embed metadata strictly for publicly accessible Reels/Posts.
-     */
     fun fetchPublicEmbed(rawUrl: String): InstagramFallbackResult {
         val resolvedUrl = resolveShareRedirect(LinkDetector.normalizeUrl(rawUrl))
         val shortcode = LinkDetector.extractInstagramShortcode(resolvedUrl)
             ?: return InstagramFallbackResult.Failure(
                 if (LinkDetector.isInstagramShareLink(rawUrl)) {
-                    MediaError.RateLimitedOrLoginGate(
-                        "Instagram did not expose the video ID for this share link. Open the Reel/Post, copy the direct link, or update yt-dlp."
+                    MediaError.LoginRequired(
+                        "Instagram did not expose the video ID for this share link anonymously."
                     )
                 } else {
                     MediaError.UnsupportedUrl("Invalid Instagram link format.")
@@ -117,6 +110,7 @@ object InstagramEmbedExtractor {
 
         var sawPrivate = false
         var sawNotFound = false
+        var sawLoginWall = false
 
         for (embedUrl in candidates) {
             val response = httpGet(embedUrl) ?: continue
@@ -127,7 +121,7 @@ object InstagramEmbedExtractor {
             }
             if (code == 429) {
                 return InstagramFallbackResult.Failure(
-                    MediaError.RateLimitedOrLoginGate("Instagram rate-limited this request (HTTP 429).")
+                    MediaError.RateLimited("Instagram returned HTTP 429 Too Many Requests.")
                 )
             }
             if (body.contains("is_private\":true", true) ||
@@ -143,6 +137,9 @@ object InstagramEmbedExtractor {
                 sawNotFound = true
                 continue
             }
+            if (body.contains("/accounts/login", true) && !body.contains("video_url", true)) {
+                sawLoginWall = true
+            }
 
             val parsed = parseEmbedHtml(body, resolvedUrl, shortcode)
             if (parsed != null) {
@@ -152,11 +149,10 @@ object InstagramEmbedExtractor {
 
         return when {
             sawPrivate -> InstagramFallbackResult.Failure(MediaError.PrivateAccount())
-            sawNotFound -> InstagramFallbackResult.Failure(MediaError.ExpiredOrUnavailable())
+            sawNotFound -> InstagramFallbackResult.Failure(MediaError.ExpiredMediaUrl())
+            sawLoginWall -> InstagramFallbackResult.Failure(MediaError.LoginRequired())
             else -> InstagramFallbackResult.Failure(
-                MediaError.RateLimitedOrLoginGate(
-                    "Instagram returned no public embed stream for this link. Try updating yt-dlp in Converter or switching networks (Wi-Fi / mobile data)."
-                )
+                MediaError.RateLimited("Instagram returned no public embed stream for this link.")
             )
         }
     }
@@ -173,7 +169,6 @@ object InstagramEmbedExtractor {
         var height = 0
         var durationSeconds = 0L
 
-        // Try structured contextJSON first
         val ctxMatch = contextJsonRegex.find(html)
         val rawJsonStr = ctxMatch?.groups?.get(1)?.value
             ?: ctxMatch?.groups?.get(2)?.value
@@ -219,20 +214,14 @@ object InstagramEmbedExtractor {
             }
         }
 
-        // Secondary fallback: direct video_url or og:video meta tag in public embed HTML
         if (videoUrl.isNullOrBlank()) {
             val match = directVideoUrlRegex.find(html)?.groupValues?.getOrNull(1)
-            if (!match.isNullOrBlank()) {
-                videoUrl = unescapeJsonString(match)
-            }
+            if (!match.isNullOrBlank()) videoUrl = unescapeJsonString(match)
         }
         if (videoUrl.isNullOrBlank()) {
             val ogVid = ogVideoRegex.find(html)?.groupValues?.getOrNull(1)
-            if (!ogVid.isNullOrBlank()) {
-                videoUrl = decodeHtmlEntities(ogVid)
-            }
+            if (!ogVid.isNullOrBlank()) videoUrl = decodeHtmlEntities(ogVid)
         }
-
         if (videoUrl.isNullOrBlank() || !videoUrl!!.startsWith("http", ignoreCase = true)) {
             return null
         }
@@ -331,52 +320,75 @@ object InstagramEmbedExtractor {
     }
 
     /**
-     * Classifies raw yt-dlp / HTTP error messages accurately instead of blaming everything on "Private".
+     * Precisely distinguishes all 7 error categories:
+     * Private account, Login required, Rate limited, Outdated yt-dlp,
+     * Expired media URL, Network error, and Unsupported URL.
      */
-    fun classifyError(rawMessage: String?, platform: Platform): MediaError {
-        val msg = rawMessage.orEmpty()
+    fun classifyError(rawMessage: String?, platform: Platform, activeYtDlpVersion: String? = null): MediaError {
+        val msg = EngineDiagnostics.redactSecrets(rawMessage)
         val lower = msg.lowercase()
+
         return when {
+            // 1. Outdated yt-dlp extractor failure (e.g., stale 2025.x failing Instagram's 2026 parser)
+            lower.contains("older than 90 days") ||
+                lower.contains("unable to extract shared data") ||
+                lower.contains("unable to extract additional data") ||
+                lower.contains("please report this issue on") ||
+                (activeYtDlpVersion != null && EngineDiagnostics.compareVersions(activeYtDlpVersion, "2026.01.01") < 0 &&
+                    platform == Platform.INSTAGRAM && lower.contains("not available")) ->
+                MediaError.OutdatedExtractor(msg)
+
+            // 2. True private account / members-only restriction
             lower.contains("this account is private") ||
                 lower.contains("content is private") ||
                 lower.contains("private video") ||
+                lower.contains("private post") ||
                 lower.contains("members-only") ||
                 lower.contains("subscribers-only") ->
                 MediaError.PrivateAccount(msg)
 
-            lower.contains("rate-limit") ||
-                lower.contains("rate limit") ||
+            // 3. Temporary rate limit (HTTP 429 / throttle)
+            lower.contains("rate-limit") && !lower.contains("login required") ||
+                lower.contains("rate limit") && !lower.contains("login required") ||
                 lower.contains("too many requests") ||
-                lower.contains("429") ||
-                lower.contains("empty media response") ||
-                lower.contains("locked behind the login") ||
-                lower.contains("login required") ||
-                lower.contains("use --cookies") ||
-                lower.contains("sign in to confirm") ->
-                MediaError.RateLimitedOrLoginGate(msg)
+                lower.contains("http error 429") ->
+                MediaError.RateLimited(msg)
 
+            // 4. Platform explicitly asks for login / authorized cookies
+            lower.contains("login required") ||
+                lower.contains("locked behind the login") ||
+                lower.contains("sign in to confirm") ||
+                lower.contains("use --cookies") ||
+                lower.contains("authentication required") ||
+                lower.contains("empty media response") ->
+                MediaError.LoginRequired(msg)
+
+            // 5. Unsupported URL
             lower.contains("unsupported url") ->
                 MediaError.UnsupportedUrl(msg)
 
+            // 6. Network / timeout error
             lower.contains("unable to resolve host") ||
                 lower.contains("network is unreachable") ||
                 lower.contains("connection reset") ||
+                lower.contains("connection refused") ||
                 lower.contains("timed out") ||
                 lower.contains("timeout") ||
                 lower.contains("failed to establish a new connection") ->
                 MediaError.NetworkError(msg)
 
-            lower.contains("404") ||
+            // 7. Expired / deleted / missing media URL
+            lower.contains("403") ||
+                lower.contains("404") ||
+                lower.contains("410") ||
                 lower.contains("not found") ||
                 lower.contains("has been removed") ||
                 lower.contains("no longer available") ||
                 lower.contains("there is no video") ||
                 lower.contains("does not exist") ||
-                lower.contains("video unavailable") ->
-                MediaError.ExpiredOrUnavailable(msg)
-
-            platform == Platform.INSTAGRAM && lower.contains("not available") ->
-                MediaError.RateLimitedOrLoginGate(msg)
+                lower.contains("video unavailable") ||
+                lower.contains("url expired") ->
+                MediaError.ExpiredMediaUrl(msg)
 
             else ->
                 MediaError.ExtractorError(msg.take(220))

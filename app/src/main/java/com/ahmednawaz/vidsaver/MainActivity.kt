@@ -131,6 +131,15 @@ class MainActivity : ComponentActivity() {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    BgDark.copy(alpha = 0f),
+                                                    BgDark.copy(alpha = 0.92f),
+                                                    BgDark
+                                                )
+                                            )
+                                        )
                                         .windowInsetsPadding(
                                             WindowInsets.navigationBars.union(WindowInsets.displayCutout)
                                         )
@@ -208,7 +217,9 @@ class MainActivity : ComponentActivity() {
                                                 extension = ext
                                             )
                                         },
-                                        onUpdateEngine = viewModel::updateYtDlpEngine
+                                        onUpdateEngine = viewModel::updateYtDlpEngine,
+                                        onImportCookies = viewModel::importAuthorizedCookies,
+                                        onRemoveCookies = viewModel::removeAuthorizedCookies
                                     )
                                 }
                             }

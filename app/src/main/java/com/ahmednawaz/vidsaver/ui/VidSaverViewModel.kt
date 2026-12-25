@@ -43,6 +43,8 @@ data class VidSaverUiState(
     val history: List<HistoryItem> = emptyList(),
     val isUpdatingEngine: Boolean = false,
     val updateMessage: String? = null,
+    val hasAuthorizedCookies: Boolean = false,
+    val cookieStatusMessage: String? = null,
     val isConvertingLocal: Boolean = false,
     val convertProgress: Float = 0f,
     val convertStatus: String = "",
@@ -68,7 +70,12 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     private var lastAutoDetectedClipboardUrl: String? = null
 
     init {
-        _uiState.update { it.copy(history = repository.loadHistory()) }
+        _uiState.update {
+            it.copy(
+                history = repository.loadHistory(),
+                hasAuthorizedCookies = repository.hasAuthorizedCookies()
+            )
+        }
         initializeEngine()
     }
 
@@ -385,6 +392,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                             speedBytesPerSec = 0L,
                             etaSeconds = -1L,
                             statusMessage = classified.userTitle,
+                            errorCategory = classified.category,
                             errorMessage = classified.userMessage
                         )
                     }
@@ -484,6 +492,40 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                         )
                     }
                 }
+            )
+        }
+    }
+
+    fun importAuthorizedCookies(uri: Uri) {
+        viewModelScope.launch {
+            val result = repository.importAuthorizedCookies(uri)
+            result.fold(
+                onSuccess = { msg ->
+                    _uiState.update {
+                        it.copy(
+                            hasAuthorizedCookies = repository.hasAuthorizedCookies(),
+                            cookieStatusMessage = msg
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            hasAuthorizedCookies = repository.hasAuthorizedCookies(),
+                            cookieStatusMessage = err.message ?: "Could not import cookies file."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun removeAuthorizedCookies() {
+        repository.removeAuthorizedCookies()
+        _uiState.update {
+            it.copy(
+                hasAuthorizedCookies = false,
+                cookieStatusMessage = "Authorized cookies removed from device."
             )
         }
     }

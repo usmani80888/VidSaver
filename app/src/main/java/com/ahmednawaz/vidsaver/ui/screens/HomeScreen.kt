@@ -304,6 +304,7 @@ fun HomeScreen(
                     message = uiState.activeError.userMessage,
                     canRetry = uiState.activeError.canRetry,
                     suggestUpdate = uiState.activeError.suggestUpdate,
+                    suggestAuth = uiState.activeError.suggestAuth,
                     onRetry = onFetchClick,
                     onOpenUpdater = onOpenConverterTab,
                     onDismiss = onDismissBanner

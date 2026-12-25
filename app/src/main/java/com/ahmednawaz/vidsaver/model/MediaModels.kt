@@ -24,41 +24,71 @@ enum class DownloadStatus {
     CANCELLED
 }
 
-sealed class MediaError(val userTitle: String, val userMessage: String, val canRetry: Boolean = true, val suggestUpdate: Boolean = false) {
+sealed class MediaError(
+    val category: String,
+    val userTitle: String,
+    val userMessage: String,
+    val canRetry: Boolean = true,
+    val suggestUpdate: Boolean = false,
+    val suggestAuth: Boolean = false
+) {
     data class PrivateAccount(val detail: String = "") : MediaError(
-        userTitle = "Private or Restricted",
-        userMessage = "This account or post is private. VidSaver only supports publicly accessible videos and never bypasses privacy or login restrictions.",
+        category = "PRIVATE_ACCOUNT",
+        userTitle = "Private Account",
+        userMessage = "This account or post is set to Private. VidSaver does not bypass privacy restrictions.",
         canRetry = false
     )
 
-    data class RateLimitedOrLoginGate(val detail: String = "") : MediaError(
-        userTitle = "Temporarily Blocked by Platform",
-        userMessage = "This platform blocked anonymous access or hit a rate limit. Update the yt-dlp engine in Converter, wait a moment, or switch networks (e.g., mobile data / Wi-Fi) and retry.",
+    data class LoginRequired(val detail: String = "") : MediaError(
+        category = "LOGIN_REQUIRED",
+        userTitle = "Login Required",
+        userMessage = "This platform requires an authorized session to view this media. You can optionally import your own cookies.txt in Converter → Authorized Cookies.",
+        canRetry = true,
+        suggestUpdate = true,
+        suggestAuth = true
+    )
+
+    data class RateLimited(val detail: String = "") : MediaError(
+        category = "RATE_LIMITED",
+        userTitle = "Rate Limited",
+        userMessage = "Too many requests from your IP/network right now. Wait a minute, switch between Wi-Fi and mobile data, and tap Retry.",
         canRetry = true,
         suggestUpdate = true
     )
 
-    data class ExpiredOrUnavailable(val detail: String = "") : MediaError(
-        userTitle = "Video Unavailable",
-        userMessage = "This video link may have expired, been deleted, or contains no downloadable video stream.",
+    data class OutdatedExtractor(val detail: String = "") : MediaError(
+        category = "OUTDATED_YTDLP",
+        userTitle = "Outdated yt-dlp Engine",
+        userMessage = "The installed yt-dlp extractor could not parse this platform's latest page format. Tap Update yt-dlp in Converter to install the newest release.",
+        canRetry = true,
+        suggestUpdate = true
+    )
+
+    data class ExpiredMediaUrl(val detail: String = "") : MediaError(
+        category = "EXPIRED_MEDIA_URL",
+        userTitle = "Expired or Unavailable",
+        userMessage = "This video link has expired, been deleted, or contains no downloadable video stream.",
         canRetry = false
     )
 
     data class NetworkError(val detail: String = "") : MediaError(
-        userTitle = "Connection Issue",
-        userMessage = "Could not reach the server. Check your internet connection and tap Retry.",
+        category = "NETWORK_ERROR",
+        userTitle = "Network Error",
+        userMessage = "Could not connect to the platform. Check your internet connection and tap Retry.",
         canRetry = true
     )
 
     data class UnsupportedUrl(val detail: String = "") : MediaError(
-        userTitle = "Unsupported Link",
-        userMessage = "Please share a valid public Facebook, Instagram, YouTube, or TikTok video link.",
+        category = "UNSUPPORTED_URL",
+        userTitle = "Unsupported URL",
+        userMessage = "Please share a valid Facebook, YouTube, Instagram, or TikTok video link.",
         canRetry = false
     )
 
     data class ExtractorError(val detail: String) : MediaError(
+        category = "EXTRACTOR_ERROR",
         userTitle = "Could Not Load Video",
-        userMessage = detail.ifBlank { "Unable to extract media formats right now. Try updating yt-dlp or retrying." },
+        userMessage = detail.ifBlank { "Unable to extract video formats right now. Try updating yt-dlp or retrying." },
         canRetry = true,
         suggestUpdate = true
     )
@@ -120,6 +150,7 @@ data class DownloadTask(
     val speedBytesPerSec: Long = 0L,
     val etaSeconds: Long = -1L,
     val statusMessage: String = "Queued...",
+    val errorCategory: String? = null,
     val errorMessage: String? = null,
     val tempDirPath: String = "",
     val createdAtMillis: Long = System.currentTimeMillis(),
