@@ -1,6 +1,7 @@
 package com.ahmednawaz.vidsaver.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -48,8 +47,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
@@ -61,15 +66,11 @@ import coil.compose.AsyncImage
 import com.ahmednawaz.vidsaver.domain.LinkDetector
 import com.ahmednawaz.vidsaver.domain.MediaFormatBuilder
 import com.ahmednawaz.vidsaver.model.DownloadOption
-import com.ahmednawaz.vidsaver.model.DownloadStatus
-import com.ahmednawaz.vidsaver.model.DownloadTask
 import com.ahmednawaz.vidsaver.model.EngineStatus
-import com.ahmednawaz.vidsaver.model.HistoryItem
 import com.ahmednawaz.vidsaver.model.MediaInfoState
 import com.ahmednawaz.vidsaver.model.MediaType
 import com.ahmednawaz.vidsaver.model.Platform
 import com.ahmednawaz.vidsaver.ui.VidSaverUiState
-import com.ahmednawaz.vidsaver.ui.components.DownloadTaskCard
 import com.ahmednawaz.vidsaver.ui.components.ErrorDetailCard
 import com.ahmednawaz.vidsaver.ui.components.GlassCard
 import com.ahmednawaz.vidsaver.ui.components.GradientActionButton
@@ -98,7 +99,6 @@ import com.ahmednawaz.vidsaver.ui.theme.TextPrimary
 import com.ahmednawaz.vidsaver.ui.theme.TextSecondary
 import com.ahmednawaz.vidsaver.ui.theme.VividPurple
 import com.ahmednawaz.vidsaver.ui.theme.WarmOrange
-import com.ahmednawaz.vidsaver.ui.theme.WhatsAppGreen
 import com.ahmednawaz.vidsaver.ui.theme.YouTubeRed
 
 @Composable
@@ -109,30 +109,14 @@ fun HomeScreen(
     onFetchClick: () -> Unit,
     onClearClick: () -> Unit,
     onDownloadOptionClick: (DownloadOption) -> Unit,
-    onPauseTask: (String) -> Unit,
-    onResumeTask: (String) -> Unit,
-    onCancelTask: (String) -> Unit,
-    onRetryTask: (String) -> Unit,
-    onDismissTask: (String) -> Unit,
     onPreviewVideo: (String, String) -> Unit,
-    onPlayHistoryItem: (HistoryItem) -> Unit,
-    onShareHistoryItem: (HistoryItem) -> Unit,
     onOpenConverterTab: () -> Unit,
-    onOpenLibraryTab: () -> Unit,
     onDismissBanner: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
     val activeAccent = if (uiState.detectedPlatform != Platform.UNKNOWN) {
         platformColor(uiState.detectedPlatform)
     } else ElectricCyan
-
-    // Show up to 2 live/recent tasks right on Home so users see speed/ETA immediately
-    val homeTasks = uiState.tasks.filter {
-        it.status == DownloadStatus.DOWNLOADING ||
-            it.status == DownloadStatus.PROCESSING ||
-            it.status == DownloadStatus.PAUSED ||
-            it.status == DownloadStatus.FAILED
-    }.take(2)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -144,11 +128,10 @@ fun HomeScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Brand Header (always cleanly below Android status bar via Scaffold safeDrawing insets)
+        // Brand Header — strictly clean, stays "Ready" even while background downloads run
         item {
             ProHeaderBar(
                 engineStatus = uiState.engineStatus,
-                isProcessing = uiState.isFetchingInfo || uiState.activeDownloadCount > 0,
                 onBackClick = if (uiState.mediaInfo != null) onClearClick else null
             )
         }
@@ -338,44 +321,7 @@ fun HomeScreen(
             }
         }
 
-        // Real-Time Active Downloads Section
-        if (homeTasks.isNotEmpty()) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Active Downloads (${homeTasks.size})",
-                        color = TextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = "Open Manager →",
-                        color = CyanBright,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable(onClick = onOpenLibraryTab)
-                    )
-                }
-            }
-            items(homeTasks, key = { it.id }) { task ->
-                DownloadTaskCard(
-                    task = task,
-                    onPause = { onPauseTask(task.id) },
-                    onResume = { onResumeTask(task.id) },
-                    onCancel = { onCancelTask(task.id) },
-                    onRetry = { onRetryTask(task.id) },
-                    onPlay = { task.savedItem?.let(onPlayHistoryItem) },
-                    onShare = { task.savedItem?.let(onShareHistoryItem) },
-                    onDismiss = { onDismissTask(task.id) }
-                )
-            }
-        }
-
-        // Main Content State
+        // Main Content State — strictly NO active download cards, speed, or ETA on Main Screen
         when {
             uiState.isFetchingInfo -> {
                 item { ShimmerVideoSkeleton() }
@@ -408,7 +354,6 @@ fun HomeScreen(
 
             else -> {
                 item { ShareSheetFlowCard() }
-                item { QuickFeatureStrip() }
             }
         }
     }
@@ -417,7 +362,6 @@ fun HomeScreen(
 @Composable
 private fun ProHeaderBar(
     engineStatus: EngineStatus,
-    isProcessing: Boolean,
     onBackClick: (() -> Unit)?
 ) {
     Row(
@@ -497,10 +441,9 @@ private fun ProHeaderBar(
             }
         }
 
-        val (statusText, statusColor) = when {
-            isProcessing -> "Processing" to CyanBright
-            engineStatus is EngineStatus.Initializing -> "Loading" to AudioAmber
-            engineStatus is EngineStatus.Ready -> "Ready" to NeonGreen
+        val (statusText, statusColor) = when (engineStatus) {
+            is EngineStatus.Initializing -> "Loading" to AudioAmber
+            is EngineStatus.Ready -> "Ready" to NeonGreen
             else -> "Offline" to ErrorRed
         }
         Surface(
@@ -970,12 +913,12 @@ private fun FormatOptionTile(
 private fun ShareSheetFlowCard() {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        accentBorder = VividPurple,
-        secondaryBorder = ElectricCyan
+        accentBorder = ElectricCyan,
+        secondaryBorder = Color(0xFF3B82F6)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -983,22 +926,26 @@ private fun ShareSheetFlowCard() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Bolt, null, tint = AudioGold, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.Rounded.Bolt, null, tint = Color(0xFFFACC15), modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(5.dp))
                     Text(
                         text = "1-Tap Share Sheet Flow",
                         color = TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
-                Surface(color = CyanSoftBg, shape = RoundedCornerShape(999.dp)) {
+                Surface(
+                    color = Color(0xFF0A2E38),
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, NeonGreen.copy(alpha = 0.50f))
+                ) {
                     Text(
                         text = "Auto-Detect",
-                        color = CyanBright,
+                        color = NeonGreen,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -1007,59 +954,202 @@ private fun ShareSheetFlowCard() {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                ShareAppIcon("WhatsApp", "WA", WhatsAppGreen, false)
-                ShareAppIcon("VidSaver", "↓", CyanBright, true)
-                ShareAppIcon("Facebook", "f", FacebookBlue, false)
-                ShareAppIcon("Instagram", "IG", InstagramPink, false)
-                ShareAppIcon("YouTube", "▶", YouTubeRed, false)
+                ShareAppIconTile(label = "WhatsApp", highlighted = false) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xFF4ADE80), Color(0xFF16A34A)))
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.size(28.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            // White speech bubble outline
+                            drawCircle(
+                                color = Color.White,
+                                radius = w * 0.42f,
+                                center = Offset(w * 0.52f, h * 0.46f),
+                                style = Stroke(width = w * 0.11f)
+                            )
+                            val tail = Path().apply {
+                                moveTo(w * 0.22f, h * 0.68f)
+                                lineTo(w * 0.10f, h * 0.90f)
+                                lineTo(w * 0.36f, h * 0.80f)
+                                close()
+                            }
+                            drawPath(tail, color = Color.White)
+                            // Phone handset arc inside bubble
+                            drawArc(
+                                color = Color.White,
+                                startAngle = 25f,
+                                sweepAngle = 140f,
+                                useCenter = false,
+                                topLeft = Offset(w * 0.32f, h * 0.28f),
+                                size = Size(w * 0.38f, h * 0.34f),
+                                style = Stroke(width = w * 0.11f, cap = StrokeCap.Round)
+                            )
+                        }
+                    }
+                }
+
+                ShareAppIconTile(label = "VidSaver", highlighted = true) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.linearGradient(listOf(CyanBright, NeonGreen))
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = null,
+                            tint = Color(0xFF042228),
+                            modifier = Modifier.size(27.dp)
+                        )
+                    }
+                }
+
+                ShareAppIconTile(label = "Facebook", highlighted = false) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xFF3B82F6), FacebookBlue))
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "f",
+                            color = Color.White,
+                            fontSize = 27.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+
+                ShareAppIconTile(label = "Instagram", highlighted = false) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF833AB4),
+                                        InstagramPink,
+                                        Color(0xFFFD1D1D),
+                                        Color(0xFFFCB045)
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(140f, 140f)
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.size(27.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            drawRoundRect(
+                                color = Color.White,
+                                topLeft = Offset(w * 0.08f, h * 0.08f),
+                                size = Size(w * 0.84f, h * 0.84f),
+                                cornerRadius = CornerRadius(w * 0.24f, w * 0.24f),
+                                style = Stroke(width = w * 0.09f)
+                            )
+                            drawCircle(
+                                color = Color.White,
+                                radius = w * 0.21f,
+                                center = Offset(w * 0.5f, h * 0.5f),
+                                style = Stroke(width = w * 0.09f)
+                            )
+                            drawCircle(
+                                color = Color.White,
+                                radius = w * 0.06f,
+                                center = Offset(w * 0.74f, h * 0.26f)
+                            )
+                        }
+                    }
+                }
+
+                ShareAppIconTile(label = "YouTube", highlighted = false) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xFFEF4444), YouTubeRed))
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            color = Color.White,
+                            shape = RoundedCornerShape(7.dp),
+                            modifier = Modifier
+                                .width(31.dp)
+                                .height(22.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = YouTubeRed,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                StepGuideRow("1", "Tap Share on any Facebook, YouTube, or Instagram video", FacebookBlue)
-                StepGuideRow("2", "Pick VidSaver right next to WhatsApp in the Share Sheet", NeonGreen)
-                StepGuideRow("3", "App auto-detects the format & shows MP4 + MP3 options", WarmOrange)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StepGuideRow(
+                    num = "1",
+                    text = "Tap Share on any Facebook, YouTube, or Instagram video",
+                    accent = Color(0xFF2563EB),
+                    numTextColor = Color.White
+                )
+                StepGuideRow(
+                    num = "2",
+                    text = "Pick VidSaver right next to WhatsApp in the Share Sheet",
+                    accent = Color(0xFF10B981),
+                    numTextColor = Color.White
+                )
+                StepGuideRow(
+                    num = "3",
+                    text = "App auto-detects the link format & shows MP4 + MP3",
+                    accent = Color(0xFFF97316),
+                    numTextColor = Color.White
+                )
             }
         }
     }
 }
 
-private val CyanSoftBg = Color(0x2222D3EE)
-
 @Composable
-private fun ShareAppIcon(
+private fun ShareAppIconTile(
     label: String,
-    glyph: String,
-    color: Color,
-    highlighted: Boolean
+    highlighted: Boolean,
+    content: @Composable () -> Unit
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
-            modifier = Modifier.size(48.dp),
-            shape = RoundedCornerShape(15.dp),
-            color = if (highlighted) Color.Transparent else color.copy(alpha = 0.22f),
-            border = BorderStroke(
-                width = if (highlighted) 2.dp else 1.dp,
-                color = if (highlighted) NeonGreen else color.copy(alpha = 0.55f)
-            )
+            modifier = Modifier.size(50.dp),
+            shape = RoundedCornerShape(14.dp),
+            color = Color.Transparent,
+            border = if (highlighted) {
+                BorderStroke(1.6.dp, Color(0xFF99F6E4))
+            } else {
+                BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+            },
+            shadowElevation = if (highlighted) 8.dp else 2.dp
         ) {
-            Box(
-                modifier = if (highlighted) {
-                    Modifier.background(Brush.linearGradient(listOf(CyanBright, NeonGreen)))
-                } else Modifier,
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = glyph,
-                    color = if (highlighted) Color(0xFF031921) else Color.White,
-                    fontSize = if (glyph.length > 1) 13.sp else 20.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            }
+            content()
         }
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text = label,
-            color = if (highlighted) NeonGreen else TextSecondary,
+            color = if (highlighted) NeonGreen else TextPrimary.copy(alpha = 0.88f),
             fontSize = 10.sp,
             fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
             textAlign = TextAlign.Center
@@ -1068,72 +1158,43 @@ private fun ShareAppIcon(
 }
 
 @Composable
-private fun StepGuideRow(num: String, text: String, accent: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(23.dp)
-                .clip(CircleShape)
-                .background(accent.copy(alpha = 0.25f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(num, color = accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(text, color = TextSecondary, fontSize = 12.sp, lineHeight = 16.sp)
-    }
-}
-
-@Composable
-private fun QuickFeatureStrip() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        FeatureTile(
-            icon = Icons.Rounded.HighQuality,
-            title = "Up to 1080p",
-            subtitle = "720p • 480p • 320p",
-            accent = NeonGreen,
-            modifier = Modifier.weight(1f)
-        )
-        FeatureTile(
-            icon = Icons.Rounded.GraphicEq,
-            title = "MP3 320 kbps",
-            subtitle = "Direct audio extract",
-            accent = WarmOrange,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
-private fun FeatureTile(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String,
+private fun StepGuideRow(
+    num: String,
+    text: String,
     accent: Color,
-    modifier: Modifier = Modifier
+    numTextColor: Color = Color.White
 ) {
-    GlassCard(modifier = modifier, cornerRadius = 16.dp, accentBorder = accent) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color(0xFF101C3B),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f))
+    ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(alpha = 0.16f)),
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(accent),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, null, tint = accent, modifier = Modifier.size(18.dp))
+                Text(
+                    text = num,
+                    color = numTextColor,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
             }
-            Spacer(Modifier.width(9.dp))
-            Column {
-                Text(title, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text(subtitle, color = TextSecondary, fontSize = 10.sp)
-            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = text,
+                color = TextPrimary.copy(alpha = 0.88f),
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp
+            )
         }
     }
 }

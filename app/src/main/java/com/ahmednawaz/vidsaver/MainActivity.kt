@@ -67,11 +67,9 @@ import com.ahmednawaz.vidsaver.ui.screens.ToolsScreen
 import com.ahmednawaz.vidsaver.ui.theme.BgDark
 import com.ahmednawaz.vidsaver.ui.theme.BorderBright
 import com.ahmednawaz.vidsaver.ui.theme.CyanBright
-import com.ahmednawaz.vidsaver.ui.theme.CyanSoft
 import com.ahmednawaz.vidsaver.ui.theme.ElectricCyan
 import com.ahmednawaz.vidsaver.ui.theme.NeonGreen
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceDark
-import com.ahmednawaz.vidsaver.ui.theme.TextSecondary
 import com.ahmednawaz.vidsaver.ui.theme.VidSaverTheme
 import com.ahmednawaz.vidsaver.ui.theme.VividPurple
 
@@ -171,16 +169,8 @@ class MainActivity : ComponentActivity() {
                                         onFetchClick = { viewModel.fetchMediaInfo() },
                                         onClearClick = viewModel::clearCurrentLink,
                                         onDownloadOptionClick = viewModel::startDownload,
-                                        onPauseTask = viewModel::pauseTask,
-                                        onResumeTask = viewModel::resumeTask,
-                                        onCancelTask = viewModel::cancelTask,
-                                        onRetryTask = viewModel::retryTask,
-                                        onDismissTask = viewModel::dismissTask,
                                         onPreviewVideo = viewModel::openPreviewPlayer,
-                                        onPlayHistoryItem = ::openHistoryItem,
-                                        onShareHistoryItem = ::shareHistoryItem,
                                         onOpenConverterTab = { viewModel.selectTab(AppTab.TOOLS) },
-                                        onOpenLibraryTab = { viewModel.selectTab(AppTab.DOWNLOADS) },
                                         onDismissBanner = viewModel::clearBanner
                                     )
 
@@ -192,7 +182,7 @@ class MainActivity : ComponentActivity() {
                                         onResumeTask = viewModel::resumeTask,
                                         onCancelTask = viewModel::cancelTask,
                                         onRetryTask = viewModel::retryTask,
-                                        onDismissTask = viewModel::dismissTask,
+                                        onRemoveTask = viewModel::removeTask,
                                         onPlay = ::openHistoryItem,
                                         onShare = ::shareHistoryItem,
                                         onConvertToAudio = { item ->
@@ -331,7 +321,7 @@ private fun FloatingBottomNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             AppTab.entries.forEach { tab ->
@@ -341,46 +331,79 @@ private fun FloatingBottomNavBar(
                     AppTab.DOWNLOADS -> Icons.Rounded.Folder
                     AppTab.TOOLS -> Icons.Rounded.GraphicEq
                 }
-                Box(
+                val tabLabel = if (tab == AppTab.DOWNLOADS && activeDownloadCount > 0) {
+                    "${tab.title} ($activeDownloadCount)"
+                } else {
+                    tab.title
+                }
+                val activeBorder = if (selected) {
+                    BorderStroke(
+                        1.dp,
+                        Brush.horizontalGradient(
+                            listOf(CyanBright.copy(alpha = 0.65f), NeonGreen.copy(alpha = 0.65f))
+                        )
+                    )
+                } else null
+
+                Surface(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(if (selected) CyanSoft else Color.Transparent)
-                        .clickable { onSelectTab(tab) }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
+                        .clickable { onSelectTab(tab) },
+                    color = Color.Transparent,
+                    shape = RoundedCornerShape(20.dp),
+                    border = activeBorder
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(contentAlignment = Alignment.TopEnd) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = tab.title,
-                                tint = if (selected) CyanBright else TextSecondary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            if (tab == AppTab.DOWNLOADS && activeDownloadCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .clip(CircleShape)
-                                        .background(NeonGreen),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = activeDownloadCount.coerceAtMost(9).toString(),
-                                        color = Color(0xFF031921),
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.ExtraBold
+                    Box(
+                        modifier = if (selected) {
+                            Modifier
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            CyanBright.copy(alpha = 0.24f),
+                                            NeonGreen.copy(alpha = 0.14f)
+                                        )
                                     )
+                                )
+                                .padding(vertical = 8.dp)
+                        } else {
+                            Modifier.padding(vertical = 8.dp)
+                        },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = tabLabel,
+                                    tint = if (selected) NeonGreen else Color(0xFFD1D5DB),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                if (tab == AppTab.DOWNLOADS && activeDownloadCount > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clip(CircleShape)
+                                            .background(NeonGreen),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = activeDownloadCount.coerceAtMost(9).toString(),
+                                            color = Color(0xFF031921),
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
                                 }
                             }
+                            Text(
+                                text = tabLabel,
+                                color = if (selected) NeonGreen else Color(0xFFE5E7EB),
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
                         }
-                        Text(
-                            text = tab.title,
-                            color = if (selected) CyanBright else TextSecondary,
-                            fontSize = 10.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
                     }
                 }
             }

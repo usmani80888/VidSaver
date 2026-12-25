@@ -145,108 +145,73 @@ fun HeroBannerCard(modifier: Modifier = Modifier) {
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFF1D4ED8),
-                        Color(0xFF6D28D9),
-                        Color(0xFF312E81)
+                        Color(0xFF0284C7),
+                        Color(0xFF2563EB),
+                        Color(0xFF7C3AED),
+                        Color(0xFF9333EA)
                     ),
                     start = Offset(0f, 0f),
-                    end = Offset(900f, 260f)
+                    end = Offset(1000f, 280f)
                 )
             )
-            .padding(horizontal = 18.dp, vertical = 16.dp)
     ) {
-        Row(
+        // Subtle translucent cyan-blue curved wave sheen on the right side matching reference
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val wave = Path().apply {
+                moveTo(size.width * 0.56f, size.height)
+                quadraticTo(
+                    size.width * 0.72f, size.height * 0.25f,
+                    size.width * 1.02f, size.height * 0.14f
+                )
+                lineTo(size.width, size.height)
+                close()
+            }
+            drawPath(
+                wave,
+                brush = Brush.horizontalGradient(
+                    listOf(Color.White.copy(alpha = 0.0f), CyanBright.copy(alpha = 0.22f))
+                )
+            )
+        }
+
+        // Crisp glowing cyan->purple border matching reference screenshot
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            color = Color.Transparent,
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(
+                1.2.dp,
+                Brush.horizontalGradient(
+                    listOf(CyanBright.copy(alpha = 0.85f), Color(0xFF818CF8), Color(0xFFE879F9).copy(alpha = 0.85f))
+                )
+            )
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
+            ) {
                 Text(
                     text = "Download Videos\nfrom Social Media",
                     color = Color.White,
-                    fontSize = 18.sp,
-                    lineHeight = 23.sp,
+                    fontSize = 23.sp,
+                    lineHeight = 29.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Fast • Easy • High Quality",
-                    color = Color(0xFFE0E7FF),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            // Native vector rocket graphic matching the reference banner
-            Canvas(modifier = Modifier.size(66.dp)) {
-                rotate(degrees = -42f) {
-                    // Exhaust flame
-                    val flame = Path().apply {
-                        moveTo(size.width * 0.40f, size.height * 0.72f)
-                        lineTo(size.width * 0.50f, size.height * 0.98f)
-                        lineTo(size.width * 0.60f, size.height * 0.72f)
-                        close()
-                    }
-                    drawPath(
-                        flame,
-                        brush = Brush.verticalGradient(
-                            listOf(Color(0xFFFDE047), WarmOrange, Color(0xFFEF4444))
-                        )
+                Spacer(Modifier.height(9.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "⚡",
+                        fontSize = 13.sp
                     )
-                    // Fins
-                    val leftFin = Path().apply {
-                        moveTo(size.width * 0.30f, size.height * 0.55f)
-                        lineTo(size.width * 0.14f, size.height * 0.76f)
-                        lineTo(size.width * 0.34f, size.height * 0.70f)
-                        close()
-                    }
-                    val rightFin = Path().apply {
-                        moveTo(size.width * 0.70f, size.height * 0.55f)
-                        lineTo(size.width * 0.86f, size.height * 0.76f)
-                        lineTo(size.width * 0.66f, size.height * 0.70f)
-                        close()
-                    }
-                    drawPath(leftFin, color = WarmOrange)
-                    drawPath(rightFin, color = WarmOrange)
-                    // Body
-                    val body = Path().apply {
-                        moveTo(size.width * 0.50f, size.height * 0.08f)
-                        quadraticTo(
-                            size.width * 0.76f, size.height * 0.32f,
-                            size.width * 0.68f, size.height * 0.72f
-                        )
-                        lineTo(size.width * 0.32f, size.height * 0.72f)
-                        quadraticTo(
-                            size.width * 0.24f, size.height * 0.32f,
-                            size.width * 0.50f, size.height * 0.08f
-                        )
-                        close()
-                    }
-                    drawPath(
-                        body,
-                        brush = Brush.linearGradient(listOf(Color.White, Color(0xFFC7D2FE)))
-                    )
-                    // Nose cone accent
-                    drawCircle(
-                        color = CyanBright,
-                        radius = size.width * 0.11f,
-                        center = Offset(size.width * 0.50f, size.height * 0.42f)
-                    )
-                    drawCircle(
-                        color = Color(0xFF0E1630),
-                        radius = size.width * 0.07f,
-                        center = Offset(size.width * 0.50f, size.height * 0.42f)
-                    )
-                    // Small glow dots
-                    drawCircle(
-                        color = Color(0xFF22D3EE).copy(alpha = 0.7f),
-                        radius = 3.5f,
-                        center = Offset(size.width * 0.14f, size.height * 0.22f)
-                    )
-                    drawCircle(
-                        color = NeonGreen.copy(alpha = 0.85f),
-                        radius = 2.8f,
-                        center = Offset(size.width * 0.86f, size.height * 0.26f)
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = "Auto Detect From YouTube Facebook Instagram",
+                        color = Color(0xFFFDE047),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -480,7 +445,7 @@ fun DownloadTaskCard(
                                     .background(platformColor(task.platform), CircleShape)
                             )
                             Text(
-                                text = task.platform.displayName,
+                                text = "${task.platform.displayName} • ${task.option.extension.uppercase()}",
                                 color = TextSecondary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -488,14 +453,14 @@ fun DownloadTaskCard(
                         }
                         Text(
                             text = when (task.status) {
-                                DownloadStatus.COMPLETED -> "100%"
-                                DownloadStatus.FAILED -> "Failed"
+                                DownloadStatus.COMPLETED -> "100% Downloaded"
+                                DownloadStatus.FAILED -> task.statusMessage.ifBlank { "Failed" }
                                 DownloadStatus.PAUSED -> "Paused • ${task.progressPercent.toInt()}%"
                                 DownloadStatus.PROCESSING -> "Processing..."
-                                else -> "${task.progressPercent.toInt()}%"
+                                else -> "${task.progressPercent.toInt()}% Downloaded"
                             },
                             color = accent,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
@@ -569,14 +534,10 @@ fun DownloadTaskCard(
                 when (task.status) {
                     DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> {
                         val speedStr = ProgressParser.formatSpeed(task.speedBytesPerSec)
-                        val etaStr = LinkDetector.formatEta(task.etaSeconds)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
+                        val etaStr = LinkDetector.formatEta(task.etaSeconds).removeSuffix(" left")
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = speedStr.ifBlank { task.statusMessage },
+                                text = if (speedStr.isNotBlank()) "Speed: $speedStr" else task.statusMessage,
                                 color = accent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -584,9 +545,9 @@ fun DownloadTaskCard(
                             )
                             if (task.etaSeconds >= 0L) {
                                 Text(
-                                    text = etaStr,
+                                    text = "Remaining: $etaStr",
                                     color = TextSecondary,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
                                     maxLines = 1
                                 )
                             }
@@ -599,9 +560,12 @@ fun DownloadTaskCard(
                                 onClick = onPause
                             )
                             Spacer(Modifier.width(6.dp))
-                            IconButton(onClick = onCancel, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Rounded.Close, "Cancel", tint = ErrorRed, modifier = Modifier.size(18.dp))
-                            }
+                            SmallActionPill(
+                                icon = Icons.Rounded.Close,
+                                label = "Cancel",
+                                color = ErrorRed,
+                                onClick = onCancel
+                            )
                         }
                     }
 
@@ -636,9 +600,12 @@ fun DownloadTaskCard(
                                 onClick = onResume
                             )
                             Spacer(Modifier.width(6.dp))
-                            IconButton(onClick = onCancel, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Rounded.Close, "Cancel", tint = ErrorRed, modifier = Modifier.size(18.dp))
-                            }
+                            SmallActionPill(
+                                icon = Icons.Rounded.Close,
+                                label = "Cancel",
+                                color = ErrorRed,
+                                onClick = onCancel
+                            )
                         }
                     }
 
@@ -663,9 +630,12 @@ fun DownloadTaskCard(
                                 onClick = onRetry
                             )
                             Spacer(Modifier.width(6.dp))
-                            IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Rounded.Close, "Dismiss", tint = TextSecondary, modifier = Modifier.size(18.dp))
-                            }
+                            SmallActionPill(
+                                icon = Icons.Rounded.Close,
+                                label = "Remove",
+                                color = ErrorRed,
+                                onClick = onDismiss
+                            )
                         }
                     }
 

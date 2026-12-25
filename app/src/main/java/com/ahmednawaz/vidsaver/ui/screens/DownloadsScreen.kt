@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -61,6 +62,7 @@ import com.ahmednawaz.vidsaver.ui.theme.CyanBright
 import com.ahmednawaz.vidsaver.ui.theme.CyanSoft
 import com.ahmednawaz.vidsaver.ui.theme.ElectricCyan
 import com.ahmednawaz.vidsaver.ui.theme.EmeraldSoft
+import com.ahmednawaz.vidsaver.ui.theme.ErrorBg
 import com.ahmednawaz.vidsaver.ui.theme.ErrorRed
 import com.ahmednawaz.vidsaver.ui.theme.NeonGreen
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceCardHigh
@@ -85,19 +87,28 @@ fun DownloadsScreen(
     onResumeTask: (String) -> Unit,
     onCancelTask: (String) -> Unit,
     onRetryTask: (String) -> Unit,
-    onDismissTask: (String) -> Unit,
+    onRemoveTask: (String) -> Unit,
     onPlay: (HistoryItem) -> Unit,
     onShare: (HistoryItem) -> Unit,
     onConvertToAudio: (HistoryItem) -> Unit,
     onDelete: (HistoryItem) -> Unit
 ) {
     var filter by remember { mutableStateOf(HistoryFilter.ALL) }
-    val activeOrPendingTasks = remember(tasks) {
-        tasks.filter { it.status != DownloadStatus.COMPLETED && it.status != DownloadStatus.CANCELLED }
+
+    // Section A: Active / Queued / Processing / Paused
+    val downloadingTasks = remember(tasks) {
+        tasks.filter { it.status.isInDownloadingSection }
     }
+
+    // Section C: Failed
+    val failedTasks = remember(tasks) {
+        tasks.filter { it.status == DownloadStatus.FAILED }
+    }
+
+    // Section B: Completed
     val videoCount = remember(history) { history.count { it.mediaType == MediaType.VIDEO } }
     val audioCount = remember(history) { history.count { it.mediaType == MediaType.AUDIO } }
-    val filtered = remember(history, filter) {
+    val filteredCompleted = remember(history, filter) {
         when (filter) {
             HistoryFilter.ALL -> history
             HistoryFilter.VIDEO -> history.filter { it.mediaType == MediaType.VIDEO }
@@ -118,44 +129,42 @@ fun DownloadsScreen(
         item {
             Column {
                 Text(
-                    text = "Downloads & Library",
+                    text = "Library",
                     color = TextPrimary,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = "Saved in Movies/VidSaver & Music/VidSaver",
+                    text = "All downloads • Movies/VidSaver & Music/VidSaver",
                     color = TextSecondary,
                     fontSize = 11.sp
                 )
             }
         }
 
-        // Download Manager Section (Active, Paused, Failed)
-        if (activeOrPendingTasks.isNotEmpty()) {
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Downloading",
-                        color = TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Surface(color = CyanSoft, shape = RoundedCornerShape(999.dp)) {
-                        Text(
-                            text = activeOrPendingTasks.size.toString(),
-                            color = CyanBright,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                }
+        // Summary Stats Strip
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                StatChip("Downloading", downloadingTasks.size.toString(), CyanBright, Modifier.weight(1f))
+                StatChip("Completed", history.size.toString(), NeonGreen, Modifier.weight(1f))
+                StatChip("Failed", failedTasks.size.toString(), if (failedTasks.isNotEmpty()) ErrorRed else WarmOrange, Modifier.weight(1f))
             }
-            items(activeOrPendingTasks, key = { it.id }) { task ->
+        }
+
+        // Section A: Downloading
+        if (downloadingTasks.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Downloading",
+                    count = downloadingTasks.size,
+                    badgeBg = CyanSoft,
+                    badgeColor = CyanBright
+                )
+            }
+            items(downloadingTasks, key = { "active_${it.id}" }) { task ->
                 DownloadTaskCard(
                     task = task,
                     onPause = { onPauseTask(task.id) },
@@ -164,24 +173,32 @@ fun DownloadsScreen(
                     onRetry = { onRetryTask(task.id) },
                     onPlay = { task.savedItem?.let(onPlay) },
                     onShare = { task.savedItem?.let(onShare) },
-                    onDismiss = { onDismissTask(task.id) }
+                    onDismiss = { onRemoveTask(task.id) }
                 )
             }
         }
 
-        // Stats Strip
+        // Section B: Completed
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                StatChip("Downloaded", history.size.toString(), CyanBright, Modifier.weight(1f))
-                StatChip("Videos", videoCount.toString(), NeonGreen, Modifier.weight(1f))
-                StatChip("Audio", audioCount.toString(), AudioGold, Modifier.weight(1f))
+                SectionHeader(
+                    title = "Completed",
+                    count = filteredCompleted.size,
+                    badgeBg = EmeraldSoft,
+                    badgeColor = NeonGreen
+                )
+                Text(
+                    text = "$videoCount video • $audioCount audio",
+                    color = TextSecondary,
+                    fontSize = 10.5.sp
+                )
             }
         }
 
-        // Filter Bar
         item {
             Surface(
                 color = SurfaceDark,
@@ -216,20 +233,19 @@ fun DownloadsScreen(
             }
         }
 
-        // Downloaded List
-        if (filtered.isEmpty()) {
+        if (filteredCompleted.isEmpty()) {
             item {
-                GlassCard(modifier = Modifier.fillMaxWidth(), accentBorder = ElectricCyan.copy(alpha = 0.4f)) {
+                GlassCard(modifier = Modifier.fillMaxWidth(), accentBorder = ElectricCyan.copy(alpha = 0.35f)) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(28.dp),
+                            .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(62.dp)
-                                .clip(RoundedCornerShape(20.dp))
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(18.dp))
                                 .background(SurfaceElevated),
                             contentAlignment = Alignment.Center
                         ) {
@@ -237,49 +253,27 @@ fun DownloadsScreen(
                                 Icons.Rounded.FolderOpen,
                                 contentDescription = null,
                                 tint = CyanBright,
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(30.dp)
                             )
                         }
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "No saved files yet",
+                            text = "No completed files yet",
                             color = TextPrimary,
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(3.dp))
                         Text(
-                            text = "Share a Facebook, YouTube, or Instagram video to VidSaver to see it here.",
+                            text = "Start a download from the Download tab — active progress and finished files appear here.",
                             color = TextSecondary,
-                            fontSize = 12.sp
+                            fontSize = 11.5.sp
                         )
                     }
                 }
             }
         } else {
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Downloaded",
-                        color = TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Surface(color = EmeraldSoft, shape = RoundedCornerShape(999.dp)) {
-                        Text(
-                            text = filtered.size.toString(),
-                            color = NeonGreen,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-            }
-            items(filtered, key = { it.id }) { item ->
+            items(filteredCompleted, key = { "done_${it.id}" }) { item ->
                 LibraryItemCard(
                     item = item,
                     onPlay = { onPlay(item) },
@@ -288,6 +282,66 @@ fun DownloadsScreen(
                     onDelete = { onDelete(item) }
                 )
             }
+        }
+
+        // Section C: Failed
+        if (failedTasks.isNotEmpty()) {
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    Icon(Icons.Rounded.ErrorOutline, null, tint = ErrorRed, modifier = Modifier.size(18.dp))
+                    SectionHeader(
+                        title = "Failed",
+                        count = failedTasks.size,
+                        badgeBg = ErrorBg,
+                        badgeColor = ErrorRed
+                    )
+                }
+            }
+            items(failedTasks, key = { "fail_${it.id}" }) { task ->
+                DownloadTaskCard(
+                    task = task,
+                    onPause = {},
+                    onResume = { onRetryTask(task.id) },
+                    onCancel = { onRemoveTask(task.id) },
+                    onRetry = { onRetryTask(task.id) },
+                    onPlay = {},
+                    onShare = {},
+                    onDismiss = { onRemoveTask(task.id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(
+    title: String,
+    count: Int,
+    badgeBg: Color,
+    badgeColor: Color
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = title,
+            color = TextPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+        Surface(color = badgeBg, shape = RoundedCornerShape(999.dp)) {
+            Text(
+                text = count.toString(),
+                color = badgeColor,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+            )
         }
     }
 }
@@ -389,9 +443,9 @@ private fun LibraryItemCard(
                         )
                         Text(
                             text = buildString {
-                                append(MediaFormatBuilder.formatBytes(item.sizeBytes))
+                                append(item.platform.displayName)
                                 append(" | ")
-                                append(item.extension.uppercase())
+                                append(MediaFormatBuilder.formatBytes(item.sizeBytes))
                                 if (dateText.isNotBlank()) {
                                     append(" | ")
                                     append(dateText)

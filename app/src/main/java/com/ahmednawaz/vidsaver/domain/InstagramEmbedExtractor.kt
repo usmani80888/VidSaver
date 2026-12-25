@@ -357,6 +357,8 @@ object InstagramEmbedExtractor {
             // 4. Platform explicitly asks for login / authorized cookies
             lower.contains("login required") ||
                 lower.contains("locked behind the login") ||
+                lower.contains("please log in") ||
+                lower.contains("log in to") ||
                 lower.contains("sign in to confirm") ||
                 lower.contains("use --cookies") ||
                 lower.contains("authentication required") ||

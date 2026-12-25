@@ -21,7 +21,22 @@ enum class DownloadStatus {
     PAUSED,
     COMPLETED,
     FAILED,
-    CANCELLED
+    CANCELLED;
+
+    /** True while bytes are actively transferring/processing and counted in the Library (N) badge. */
+    val isActiveTransfer: Boolean
+        get() = this == QUEUED || this == DOWNLOADING || this == PROCESSING
+
+    /** True when displayed inside Library's Downloading section (active + paused tasks). */
+    val isInDownloadingSection: Boolean
+        get() = isActiveTransfer || this == PAUSED
+
+    /** Maps a persisted status after OS process termination; returns null for records that should be pruned. */
+    fun restoredAfterProcessRestart(): DownloadStatus? = when (this) {
+        COMPLETED, CANCELLED -> null
+        QUEUED, DOWNLOADING, PROCESSING -> PAUSED
+        PAUSED, FAILED -> this
+    }
 }
 
 sealed class MediaError(

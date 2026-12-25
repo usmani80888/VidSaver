@@ -5,12 +5,10 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ahmednawaz.vidsaver.VidSaverApp
-import com.ahmednawaz.vidsaver.data.MediaStoreSaver
 import com.ahmednawaz.vidsaver.domain.InstagramEmbedExtractor
 import com.ahmednawaz.vidsaver.domain.LinkDetector
 import com.ahmednawaz.vidsaver.model.AppTab
 import com.ahmednawaz.vidsaver.model.DownloadOption
-import com.ahmednawaz.vidsaver.model.DownloadStatus
 import com.ahmednawaz.vidsaver.model.DownloadTask
 import com.ahmednawaz.vidsaver.model.EngineStatus
 import com.ahmednawaz.vidsaver.model.HistoryItem
@@ -18,16 +16,12 @@ import com.ahmednawaz.vidsaver.model.MediaError
 import com.ahmednawaz.vidsaver.model.MediaException
 import com.ahmednawaz.vidsaver.model.MediaInfoState
 import com.ahmednawaz.vidsaver.model.Platform
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 data class VidSaverUiState(
     val selectedTab: AppTab = AppTab.HOME,
@@ -40,6 +34,7 @@ data class VidSaverUiState(
     val activeError: MediaError? = null,
     val infoBanner: String? = null,
     val tasks: List<DownloadTask> = emptyList(),
+    val activeDownloadCount: Int = 0,
     val history: List<HistoryItem> = emptyList(),
     val isUpdatingEngine: Boolean = false,
     val updateMessage: String? = null,
@@ -50,32 +45,47 @@ data class VidSaverUiState(
     val convertStatus: String = "",
     val previewPlayerTitle: String? = null,
     val previewPlayerUri: String? = null
-) {
-    val activeDownloadCount: Int
-        get() = tasks.count {
-            it.status == DownloadStatus.DOWNLOADING ||
-                it.status == DownloadStatus.PROCESSING ||
-                it.status == DownloadStatus.QUEUED
-        }
-}
+)
 
 class VidSaverViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = (application as VidSaverApp).repository
+    private val app = application as VidSaverApp
+    private val repository = app.repository
+    private val downloadManager = app.downloadManager
+
     private val _uiState = MutableStateFlow(VidSaverUiState())
     val uiState: StateFlow<VidSaverUiState> = _uiState.asStateFlow()
 
     private var fetchJob: Job? = null
-    private val taskJobs = ConcurrentHashMap<String, Job>()
     private var lastAutoDetectedClipboardUrl: String? = null
 
     init {
         _uiState.update {
             it.copy(
-                history = repository.loadHistory(),
+                tasks = downloadManager.tasks.value,
+                activeDownloadCount = downloadManager.activeDownloadCount.value,
+                history = downloadManager.history.value,
                 hasAuthorizedCookies = repository.hasAuthorizedCookies()
             )
         }
+
+        // Observe centralized AppDownloadManager streams so UI stays synced across tabs/recreation
+        viewModelScope.launch {
+            downloadManager.tasks.collect { tasks ->
+                _uiState.update { it.copy(tasks = tasks) }
+            }
+        }
+        viewModelScope.launch {
+            downloadManager.activeDownloadCount.collect { count ->
+                _uiState.update { it.copy(activeDownloadCount = count) }
+            }
+        }
+        viewModelScope.launch {
+            downloadManager.history.collect { history ->
+                _uiState.update { it.copy(history = history) }
+            }
+        }
+
         initializeEngine()
     }
 
@@ -145,7 +155,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                 detectedPlatform = platform,
                 detectedKind = kind,
                 activeError = null,
-                infoBanner = "Auto-detected $kind from clipboard — loading formats..."
+                infoBanner = "Auto-detected $kind from clipboard"
             )
         }
         fetchMediaInfo(extracted)
@@ -163,7 +173,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                 detectedPlatform = platform,
                 detectedKind = kind,
                 activeError = null,
-                infoBanner = "$kind link received — detecting available formats..."
+                infoBanner = null
             )
         }
         fetchMediaInfo(extracted)
@@ -204,7 +214,8 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                     detectedPlatform = platform,
                     detectedKind = kind,
                     isFetchingInfo = true,
-                    activeError = null
+                    activeError = null,
+                    infoBanner = null
                 )
             }
             val result = repository.fetchMediaInfo(extracted)
@@ -216,9 +227,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                             mediaInfo = info,
                             detectedPlatform = info.platform,
                             detectedKind = info.contentKind,
-                            infoBanner = if (info.directFallbackUsed) {
-                                "Loaded via public Instagram embed"
-                            } else null
+                            infoBanner = null
                         )
                     }
                 },
@@ -238,177 +247,19 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     }
 
     /**
-     * Enqueues and starts a real multi-task download with live bytes, speed, and ETA.
+     * Hands the download straight to the centralized background AppDownloadManager.
+     * Deliberately keeps the Main Screen completely clean (no progress card/banner/speed shown there).
      */
     fun startDownload(option: DownloadOption) {
         val info = _uiState.value.mediaInfo ?: return
-        val taskId = "dl_${UUID.randomUUID().toString().take(8)}"
-        val tempDir = repository.taskTempDir(taskId)
-        val cleanBase = MediaStoreSaver.sanitizeFilename(info.title)
-            .ifBlank { "${info.platform.displayName}_video" }
-        val fileName = "$cleanBase.${option.extension}"
-
-        val task = DownloadTask(
-            id = taskId,
-            sourceUrl = info.sourceUrl,
-            mediaInfo = info,
-            option = option,
-            fileName = fileName,
-            platform = info.platform,
-            mediaType = option.mediaType,
-            qualityTag = option.qualityTag,
-            thumbnailUrl = info.thumbnailUrl,
-            status = DownloadStatus.DOWNLOADING,
-            totalBytes = option.estimatedSizeBytes ?: 0L,
-            statusMessage = "Connecting...",
-            tempDirPath = tempDir.absolutePath
-        )
-
-        _uiState.update {
-            it.copy(
-                activeError = null,
-                tasks = listOf(task) + it.tasks
-            )
-        }
-        launchTaskJob(task)
+        downloadManager.enqueue(info, option)
     }
 
-    fun pauseTask(taskId: String) {
-        val task = _uiState.value.tasks.firstOrNull { it.id == taskId } ?: return
-        if (task.status != DownloadStatus.DOWNLOADING && task.status != DownloadStatus.QUEUED) return
-        updateTask(taskId) {
-            it.copy(
-                status = DownloadStatus.PAUSED,
-                speedBytesPerSec = 0L,
-                etaSeconds = -1L,
-                statusMessage = "Paused — tap Resume to continue"
-            )
-        }
-        repository.cancelDownload(taskId)
-        taskJobs.remove(taskId)?.cancel()
-    }
-
-    fun resumeTask(taskId: String) {
-        val task = _uiState.value.tasks.firstOrNull { it.id == taskId } ?: return
-        if (task.status != DownloadStatus.PAUSED && task.status != DownloadStatus.FAILED) return
-        val updated = task.copy(
-            status = DownloadStatus.DOWNLOADING,
-            errorMessage = null,
-            statusMessage = "Resuming..."
-        )
-        updateTask(taskId) { updated }
-        launchTaskJob(updated)
-    }
-
-    fun retryTask(taskId: String) {
-        resumeTask(taskId)
-    }
-
-    fun cancelTask(taskId: String) {
-        val task = _uiState.value.tasks.firstOrNull { it.id == taskId }
-        repository.cancelDownload(taskId)
-        taskJobs.remove(taskId)?.cancel()
-        if (task != null) {
-            repository.cleanupTempDir(task.tempDirPath)
-        }
-        _uiState.update { state ->
-            state.copy(tasks = state.tasks.filterNot { it.id == taskId })
-        }
-    }
-
-    fun dismissTask(taskId: String) {
-        val task = _uiState.value.tasks.firstOrNull { it.id == taskId } ?: return
-        if (task.status == DownloadStatus.DOWNLOADING || task.status == DownloadStatus.PROCESSING) {
-            cancelTask(taskId)
-            return
-        }
-        if (task.tempDirPath.isNotBlank()) {
-            repository.cleanupTempDir(task.tempDirPath)
-        }
-        _uiState.update { state ->
-            state.copy(tasks = state.tasks.filterNot { it.id == taskId })
-        }
-    }
-
-    private fun launchTaskJob(task: DownloadTask) {
-        taskJobs.remove(task.id)?.cancel()
-        val job = viewModelScope.launch {
-            val result = repository.downloadMedia(
-                taskId = task.id,
-                mediaInfo = task.mediaInfo,
-                option = task.option,
-                tempDir = File(task.tempDirPath)
-            ) { snap ->
-                updateTask(task.id) { current ->
-                    if (current.status == DownloadStatus.PAUSED || current.status == DownloadStatus.CANCELLED) {
-                        current
-                    } else {
-                        current.copy(
-                            status = if (snap.isProcessing) DownloadStatus.PROCESSING else DownloadStatus.DOWNLOADING,
-                            progressPercent = snap.progressPercent,
-                            downloadedBytes = snap.downloadedBytes,
-                            totalBytes = snap.totalBytes,
-                            speedBytesPerSec = snap.speedBytesPerSec,
-                            etaSeconds = snap.etaSeconds,
-                            statusMessage = snap.statusMessage
-                        )
-                    }
-                }
-            }
-
-            taskJobs.remove(task.id)
-            result.fold(
-                onSuccess = { savedItem ->
-                    updateTask(task.id) { current ->
-                        current.copy(
-                            status = DownloadStatus.COMPLETED,
-                            progressPercent = 100f,
-                            downloadedBytes = savedItem.sizeBytes,
-                            totalBytes = savedItem.sizeBytes,
-                            speedBytesPerSec = 0L,
-                            etaSeconds = 0L,
-                            statusMessage = "Saved to ${savedItem.localPath}",
-                            savedItem = savedItem
-                        )
-                    }
-                    _uiState.update {
-                        it.copy(
-                            history = repository.loadHistory(),
-                            infoBanner = "Saved: ${savedItem.title} (${savedItem.qualityTag})"
-                        )
-                    }
-                },
-                onFailure = { err ->
-                    if (err is CancellationException) return@fold
-                    val currentStatus = _uiState.value.tasks.firstOrNull { it.id == task.id }?.status
-                    if (currentStatus == DownloadStatus.PAUSED || currentStatus == DownloadStatus.CANCELLED) {
-                        return@fold
-                    }
-                    val classified = (err as? MediaException)?.mediaError
-                        ?: InstagramEmbedExtractor.classifyError(err.message, task.platform)
-                    updateTask(task.id) { current ->
-                        current.copy(
-                            status = DownloadStatus.FAILED,
-                            speedBytesPerSec = 0L,
-                            etaSeconds = -1L,
-                            statusMessage = classified.userTitle,
-                            errorCategory = classified.category,
-                            errorMessage = classified.userMessage
-                        )
-                    }
-                }
-            )
-        }
-        taskJobs[task.id] = job
-    }
-
-    private fun updateTask(taskId: String, transform: (DownloadTask) -> DownloadTask) {
-        _uiState.update { state ->
-            state.copy(
-                tasks = state.tasks.map { if (it.id == taskId) transform(it) else it }
-            )
-        }
-    }
+    fun pauseTask(taskId: String) = downloadManager.pause(taskId)
+    fun resumeTask(taskId: String) = downloadManager.resume(taskId)
+    fun retryTask(taskId: String) = downloadManager.retry(taskId)
+    fun cancelTask(taskId: String) = downloadManager.cancel(taskId)
+    fun removeTask(taskId: String) = downloadManager.remove(taskId)
 
     fun convertVideoUriToAudio(
         uri: Uri,
@@ -438,13 +289,12 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
 
             result.fold(
                 onSuccess = { item ->
+                    downloadManager.refreshHistory()
                     _uiState.update {
                         it.copy(
                             isConvertingLocal = false,
                             convertProgress = 100f,
-                            convertStatus = "Done!",
-                            history = repository.loadHistory(),
-                            infoBanner = "Converted audio saved to Music/VidSaver (${item.qualityTag})"
+                            convertStatus = "Saved to Music/VidSaver (${item.qualityTag})"
                         )
                     }
                 },
@@ -461,10 +311,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun deleteHistoryItem(item: HistoryItem) {
-        val updated = repository.deleteHistoryItem(item)
-        _uiState.update { it.copy(history = updated) }
-    }
+    fun deleteHistoryItem(item: HistoryItem) = downloadManager.deleteHistoryItem(item)
 
     fun updateYtDlpEngine() {
         if (_uiState.value.isUpdatingEngine) return
