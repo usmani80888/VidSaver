@@ -3,10 +3,12 @@ package com.ahmednawaz.vidsaver.ui.components
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,13 +26,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,26 +49,51 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.ahmednawaz.vidsaver.domain.LinkDetector
+import com.ahmednawaz.vidsaver.domain.MediaFormatBuilder
+import com.ahmednawaz.vidsaver.domain.ProgressParser
+import com.ahmednawaz.vidsaver.model.DownloadStatus
+import com.ahmednawaz.vidsaver.model.DownloadTask
+import com.ahmednawaz.vidsaver.model.MediaType
 import com.ahmednawaz.vidsaver.model.Platform
+import com.ahmednawaz.vidsaver.ui.theme.AudioAmber
+import com.ahmednawaz.vidsaver.ui.theme.AudioGold
 import com.ahmednawaz.vidsaver.ui.theme.BorderBright
 import com.ahmednawaz.vidsaver.ui.theme.BorderSubtle
+import com.ahmednawaz.vidsaver.ui.theme.CyanBright
+import com.ahmednawaz.vidsaver.ui.theme.ElectricCyan
 import com.ahmednawaz.vidsaver.ui.theme.EmeraldBright
 import com.ahmednawaz.vidsaver.ui.theme.EmeraldPrimary
+import com.ahmednawaz.vidsaver.ui.theme.ErrorBg
+import com.ahmednawaz.vidsaver.ui.theme.ErrorRed
 import com.ahmednawaz.vidsaver.ui.theme.FacebookBlue
 import com.ahmednawaz.vidsaver.ui.theme.InstagramPink
+import com.ahmednawaz.vidsaver.ui.theme.NeonGreen
+import com.ahmednawaz.vidsaver.ui.theme.PurpleBright
+import com.ahmednawaz.vidsaver.ui.theme.SurfaceCardHigh
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceDark
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceElevated
-import com.ahmednawaz.vidsaver.ui.theme.TealAccent
+import com.ahmednawaz.vidsaver.ui.theme.TextMuted
 import com.ahmednawaz.vidsaver.ui.theme.TextPrimary
+import com.ahmednawaz.vidsaver.ui.theme.TextSecondary
 import com.ahmednawaz.vidsaver.ui.theme.TikTokCyan
+import com.ahmednawaz.vidsaver.ui.theme.VividPurple
+import com.ahmednawaz.vidsaver.ui.theme.WarmOrange
 import com.ahmednawaz.vidsaver.ui.theme.YouTubeRed
 
 fun platformColor(platform: Platform): Color = when (platform) {
@@ -64,25 +101,28 @@ fun platformColor(platform: Platform): Color = when (platform) {
     Platform.YOUTUBE -> YouTubeRed
     Platform.INSTAGRAM -> InstagramPink
     Platform.TIKTOK -> TikTokCyan
-    Platform.OTHER -> EmeraldPrimary
+    Platform.OTHER -> ElectricCyan
     Platform.UNKNOWN -> Color(0xFF64748B)
 }
 
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 22.dp,
+    cornerRadius: Dp = 20.dp,
     accentBorder: Color? = null,
-    backgroundColor: Color = SurfaceDark,
+    secondaryBorder: Color? = null,
+    backgroundColor: Color = SurfaceDark.copy(alpha = 0.94f),
     content: @Composable () -> Unit
 ) {
-    val borderBrush = if (accentBorder != null) {
-        Brush.verticalGradient(
-            listOf(accentBorder.copy(alpha = 0.55f), accentBorder.copy(alpha = 0.16f))
+    val borderBrush = when {
+        accentBorder != null && secondaryBorder != null -> Brush.linearGradient(
+            listOf(accentBorder.copy(alpha = 0.65f), secondaryBorder.copy(alpha = 0.45f))
         )
-    } else {
-        Brush.verticalGradient(
-            listOf(BorderBright.copy(alpha = 0.65f), BorderSubtle.copy(alpha = 0.55f))
+        accentBorder != null -> Brush.verticalGradient(
+            listOf(accentBorder.copy(alpha = 0.62f), accentBorder.copy(alpha = 0.18f))
+        )
+        else -> Brush.verticalGradient(
+            listOf(BorderBright.copy(alpha = 0.72f), BorderSubtle.copy(alpha = 0.48f))
         )
     }
     Surface(
@@ -97,15 +137,133 @@ fun GlassCard(
 }
 
 @Composable
+fun HeroBannerCard(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF1D4ED8),
+                        Color(0xFF6D28D9),
+                        Color(0xFF312E81)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(900f, 260f)
+                )
+            )
+            .padding(horizontal = 18.dp, vertical = 16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Download Videos\nfrom Social Media",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    lineHeight = 23.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Fast • Easy • High Quality",
+                    color = Color(0xFFE0E7FF),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            // Native vector rocket graphic matching the reference banner
+            Canvas(modifier = Modifier.size(66.dp)) {
+                rotate(degrees = -42f) {
+                    // Exhaust flame
+                    val flame = Path().apply {
+                        moveTo(size.width * 0.40f, size.height * 0.72f)
+                        lineTo(size.width * 0.50f, size.height * 0.98f)
+                        lineTo(size.width * 0.60f, size.height * 0.72f)
+                        close()
+                    }
+                    drawPath(
+                        flame,
+                        brush = Brush.verticalGradient(
+                            listOf(Color(0xFFFDE047), WarmOrange, Color(0xFFEF4444))
+                        )
+                    )
+                    // Fins
+                    val leftFin = Path().apply {
+                        moveTo(size.width * 0.30f, size.height * 0.55f)
+                        lineTo(size.width * 0.14f, size.height * 0.76f)
+                        lineTo(size.width * 0.34f, size.height * 0.70f)
+                        close()
+                    }
+                    val rightFin = Path().apply {
+                        moveTo(size.width * 0.70f, size.height * 0.55f)
+                        lineTo(size.width * 0.86f, size.height * 0.76f)
+                        lineTo(size.width * 0.66f, size.height * 0.70f)
+                        close()
+                    }
+                    drawPath(leftFin, color = WarmOrange)
+                    drawPath(rightFin, color = WarmOrange)
+                    // Body
+                    val body = Path().apply {
+                        moveTo(size.width * 0.50f, size.height * 0.08f)
+                        quadraticTo(
+                            size.width * 0.76f, size.height * 0.32f,
+                            size.width * 0.68f, size.height * 0.72f
+                        )
+                        lineTo(size.width * 0.32f, size.height * 0.72f)
+                        quadraticTo(
+                            size.width * 0.24f, size.height * 0.32f,
+                            size.width * 0.50f, size.height * 0.08f
+                        )
+                        close()
+                    }
+                    drawPath(
+                        body,
+                        brush = Brush.linearGradient(listOf(Color.White, Color(0xFFC7D2FE)))
+                    )
+                    // Nose cone accent
+                    drawCircle(
+                        color = CyanBright,
+                        radius = size.width * 0.11f,
+                        center = Offset(size.width * 0.50f, size.height * 0.42f)
+                    )
+                    drawCircle(
+                        color = Color(0xFF0E1630),
+                        radius = size.width * 0.07f,
+                        center = Offset(size.width * 0.50f, size.height * 0.42f)
+                    )
+                    // Small glow dots
+                    drawCircle(
+                        color = Color(0xFF22D3EE).copy(alpha = 0.7f),
+                        radius = 3.5f,
+                        center = Offset(size.width * 0.14f, size.height * 0.22f)
+                    )
+                    drawCircle(
+                        color = NeonGreen.copy(alpha = 0.85f),
+                        radius = 2.8f,
+                        center = Offset(size.width * 0.86f, size.height * 0.26f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun GradientActionButton(
     text: String,
     icon: ImageVector? = null,
     enabled: Boolean = true,
     isLoading: Boolean = false,
-    colors: List<Color> = listOf(EmeraldPrimary, TealAccent),
-    contentColor: Color = Color(0xFF022015),
+    colors: List<Color> = listOf(Color(0xFF2563EB), ElectricCyan, NeonGreen),
+    contentColor: Color = Color(0xFF031716),
     modifier: Modifier = Modifier,
-    height: Dp = 48.dp,
+    height: Dp = 50.dp,
     onClick: () -> Unit
 ) {
     val bgBrush = if (enabled) {
@@ -138,16 +296,18 @@ fun GradientActionButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (enabled) contentColor else Color(0xFF64748B),
+                    tint = if (enabled) contentColor else TextMuted,
                     modifier = Modifier.size(19.dp)
                 )
                 Spacer(Modifier.width(7.dp))
             }
             Text(
                 text = text,
-                color = if (enabled) contentColor else Color(0xFF64748B),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+                color = if (enabled) contentColor else TextMuted,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -176,9 +336,9 @@ fun PlatformBadge(
 
     Surface(
         modifier = modifier,
-        color = accent.copy(alpha = 0.16f),
+        color = Color(0xCC091026),
         shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.50f))
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.65f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -202,8 +362,370 @@ fun PlatformBadge(
                 text = text,
                 color = TextPrimary,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
             )
+        }
+    }
+}
+
+/**
+ * Real-time Download Task Card inspired by the user's reference download manager screenshot.
+ * Uses only real downloaded bytes, total bytes, speed (KB/s or MB/s), and ETA.
+ */
+@Composable
+fun DownloadTaskCard(
+    task: DownloadTask,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+    onPlay: () -> Unit,
+    onShare: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isAudio = task.mediaType == MediaType.AUDIO
+    val accent = when (task.status) {
+        DownloadStatus.COMPLETED -> NeonGreen
+        DownloadStatus.FAILED -> ErrorRed
+        DownloadStatus.PAUSED -> WarmOrange
+        else -> if (isAudio) AudioGold else CyanBright
+    }
+
+    val animatedProgress by animateFloatAsState(
+        targetValue = (task.progressPercent / 100f).coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 220),
+        label = "dlProgress"
+    )
+
+    GlassCard(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        accentBorder = accent
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Thumbnail with quality tag & duration overlay
+                Box(
+                    modifier = Modifier
+                        .width(96.dp)
+                        .height(64.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SurfaceCardHigh),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!task.thumbnailUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = task.thumbnailUrl,
+                            contentDescription = task.fileName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (isAudio) Icons.Rounded.AudioFile else Icons.Rounded.Videocam,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    // Bottom dark strip with quality badge
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomCenter)
+                            .background(Color(0xBB050A18))
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = task.qualityTag,
+                                color = Color.White,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            if (task.mediaInfo.durationSeconds > 0L) {
+                                Text(
+                                    text = LinkDetector.formatDuration(task.mediaInfo.durationSeconds),
+                                    color = Color(0xFFE2E8F0),
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .background(platformColor(task.platform), CircleShape)
+                            )
+                            Text(
+                                text = task.platform.displayName,
+                                color = TextSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = when (task.status) {
+                                DownloadStatus.COMPLETED -> "100%"
+                                DownloadStatus.FAILED -> "Failed"
+                                DownloadStatus.PAUSED -> "Paused • ${task.progressPercent.toInt()}%"
+                                DownloadStatus.PROCESSING -> "Processing..."
+                                else -> "${task.progressPercent.toInt()}%"
+                            },
+                            color = accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Text(
+                        text = task.fileName,
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Spacer(Modifier.height(4.dp))
+
+                    // Real downloaded / total size
+                    Text(
+                        text = when (task.status) {
+                            DownloadStatus.FAILED -> task.errorMessage ?: task.statusMessage
+                            DownloadStatus.COMPLETED -> "${MediaFormatBuilder.formatBytes(task.totalBytes)} • Saved"
+                            DownloadStatus.PROCESSING -> task.statusMessage
+                            else -> MediaFormatBuilder.formatDownloadedVsTotal(
+                                task.downloadedBytes,
+                                task.totalBytes
+                            )
+                        },
+                        color = if (task.status == DownloadStatus.FAILED) ErrorRed else TextSecondary,
+                        fontSize = 11.sp,
+                        maxLines = if (task.status == DownloadStatus.FAILED) 2 else 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Animated gradient progress bar
+            if (task.status != DownloadStatus.FAILED) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(SurfaceElevated)
+                ) {
+                    val barColors = when (task.status) {
+                        DownloadStatus.PAUSED -> listOf(WarmOrange, AudioGold)
+                        DownloadStatus.COMPLETED -> listOf(EmeraldPrimary, NeonGreen)
+                        else -> if (isAudio) listOf(WarmOrange, AudioGold) else listOf(Color(0xFF2563EB), CyanBright, NeonGreen)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(if (task.status == DownloadStatus.COMPLETED) 1f else animatedProgress)
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Brush.horizontalGradient(barColors))
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Bottom telemetry + controls row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                when (task.status) {
+                    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> {
+                        val speedStr = ProgressParser.formatSpeed(task.speedBytesPerSec)
+                        val etaStr = LinkDetector.formatEta(task.etaSeconds)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = speedStr.ifBlank { task.statusMessage },
+                                color = accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            if (task.etaSeconds >= 0L) {
+                                Text(
+                                    text = etaStr,
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SmallActionPill(
+                                icon = Icons.Rounded.Pause,
+                                label = "Pause",
+                                color = WarmOrange,
+                                onClick = onPause
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            IconButton(onClick = onCancel, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Rounded.Close, "Cancel", tint = ErrorRed, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+
+                    DownloadStatus.PROCESSING -> {
+                        Text(
+                            text = task.statusMessage,
+                            color = accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = accent
+                        )
+                    }
+
+                    DownloadStatus.PAUSED -> {
+                        Text(
+                            text = "Paused",
+                            color = WarmOrange,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SmallActionPill(
+                                icon = Icons.Rounded.PlayArrow,
+                                label = "Resume",
+                                color = NeonGreen,
+                                onClick = onResume
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            IconButton(onClick = onCancel, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Rounded.Close, "Cancel", tint = ErrorRed, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+
+                    DownloadStatus.FAILED -> {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.ErrorOutline, null, tint = ErrorRed, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = task.statusMessage,
+                                color = ErrorRed,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SmallActionPill(
+                                icon = Icons.Rounded.Refresh,
+                                label = "Retry",
+                                color = CyanBright,
+                                onClick = onRetry
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Rounded.Close, "Dismiss", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+
+                    DownloadStatus.COMPLETED -> {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.CheckCircle, null, tint = NeonGreen, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = "Ready in Library",
+                                color = NeonGreen,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SmallActionPill(
+                                icon = Icons.Rounded.PlayArrow,
+                                label = "Play",
+                                color = NeonGreen,
+                                onClick = onPlay
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            IconButton(onClick = onShare, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Rounded.Share, "Share", tint = TextPrimary, modifier = Modifier.size(17.dp))
+                            }
+                            IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Rounded.Close, "Dismiss", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+
+                    DownloadStatus.CANCELLED -> Unit
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallActionPill(
+    icon: ImageVector,
+    label: String,
+    color: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+        color = color.copy(alpha = 0.16f),
+        shape = RoundedCornerShape(999.dp),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(label, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -215,18 +737,18 @@ fun ShimmerVideoSkeleton() {
         initialValue = -300f,
         targetValue = 900f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1250, easing = LinearEasing),
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "shimmerShift"
     )
     val shimmerBrush = Brush.linearGradient(
-        colors = listOf(SurfaceElevated, Color(0xFF233457), SurfaceElevated),
+        colors = listOf(SurfaceElevated, Color(0xFF1F3568), SurfaceElevated),
         start = Offset(xShift, 0f),
         end = Offset(xShift + 300f, 180f)
     )
 
-    GlassCard(modifier = Modifier.fillMaxWidth()) {
+    GlassCard(modifier = Modifier.fillMaxWidth(), accentBorder = ElectricCyan, secondaryBorder = VividPurple) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 modifier = Modifier
@@ -253,14 +775,14 @@ fun ShimmerVideoSkeleton() {
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(120.dp)
+                        .height(110.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(shimmerBrush)
                 )
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(120.dp)
+                        .height(110.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(shimmerBrush)
                 )
@@ -270,29 +792,62 @@ fun ShimmerVideoSkeleton() {
 }
 
 @Composable
-fun CircularProgressBadge(
-    progressPercent: Float,
-    accent: Color,
-    modifier: Modifier = Modifier
+fun ErrorDetailCard(
+    title: String,
+    message: String,
+    canRetry: Boolean,
+    suggestUpdate: Boolean,
+    onRetry: () -> Unit,
+    onOpenUpdater: () -> Unit,
+    onDismiss: () -> Unit
 ) {
-    Box(modifier = modifier.size(54.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            progress = { 1f },
-            modifier = Modifier.size(54.dp),
-            strokeWidth = 5.dp,
-            color = SurfaceElevated
-        )
-        CircularProgressIndicator(
-            progress = { (progressPercent / 100f).coerceIn(0f, 1f) },
-            modifier = Modifier.size(54.dp),
-            strokeWidth = 5.dp,
-            color = accent
-        )
-        Text(
-            text = "${progressPercent.toInt()}%",
-            color = if (progressPercent >= 100f) EmeraldBright else TextPrimary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        accentBorder = ErrorRed,
+        backgroundColor = Color(0xFF1A0E1B)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(ErrorBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.ErrorOutline, null, tint = ErrorRed, modifier = Modifier.size(19.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(2.dp))
+                    Text(message, color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Rounded.Close, "Dismiss", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                }
+            }
+            if (canRetry || suggestUpdate) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (canRetry) {
+                        SmallActionPill(
+                            icon = Icons.Rounded.Refresh,
+                            label = "Retry",
+                            color = CyanBright,
+                            onClick = onRetry
+                        )
+                    }
+                    if (suggestUpdate) {
+                        SmallActionPill(
+                            icon = Icons.Rounded.CheckCircle,
+                            label = "Update yt-dlp",
+                            color = PurpleBright,
+                            onClick = onOpenUpdater
+                        )
+                    }
+                }
+            }
+        }
     }
 }

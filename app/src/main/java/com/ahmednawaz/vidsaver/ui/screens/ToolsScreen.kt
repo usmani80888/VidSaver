@@ -55,19 +55,23 @@ import com.ahmednawaz.vidsaver.ui.components.GradientActionButton
 import com.ahmednawaz.vidsaver.ui.theme.AudioAmber
 import com.ahmednawaz.vidsaver.ui.theme.AudioAmberSoft
 import com.ahmednawaz.vidsaver.ui.theme.AudioGold
-import com.ahmednawaz.vidsaver.ui.theme.BgDark
 import com.ahmednawaz.vidsaver.ui.theme.BorderSubtle
-import com.ahmednawaz.vidsaver.ui.theme.EmeraldBright
-import com.ahmednawaz.vidsaver.ui.theme.EmeraldPrimary
+import com.ahmednawaz.vidsaver.ui.theme.CyanBright
+import com.ahmednawaz.vidsaver.ui.theme.ElectricCyan
 import com.ahmednawaz.vidsaver.ui.theme.EmeraldSoft
+import com.ahmednawaz.vidsaver.ui.theme.NeonGreen
+import com.ahmednawaz.vidsaver.ui.theme.PurpleBright
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceCardHigh
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceElevated
 import com.ahmednawaz.vidsaver.ui.theme.TextPrimary
 import com.ahmednawaz.vidsaver.ui.theme.TextSecondary
+import com.ahmednawaz.vidsaver.ui.theme.VividPurple
+import com.ahmednawaz.vidsaver.ui.theme.WarmOrange
 
 @Composable
 fun ToolsScreen(
     uiState: VidSaverUiState,
+    bottomContentPadding: PaddingValues,
     onPickVideoAndConvert: (Uri, Int, String) -> Unit,
     onUpdateEngine: () -> Unit
 ) {
@@ -82,22 +86,18 @@ fun ToolsScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(190.dp)
-                .background(
-                    Brush.verticalGradient(listOf(Color(0xFF2B200B).copy(alpha = 0.55f), BgDark.copy(alpha = 0f)))
-                )
-        )
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = bottomContentPadding.calculateBottomPadding() + 18.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Column {
                 Text(
                     text = "Audio Converter",
                     color = TextPrimary,
@@ -110,245 +110,251 @@ fun ToolsScreen(
                     fontSize = 11.sp
                 )
             }
+        }
 
-            item {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    accentBorder = AudioAmber
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Brush.linearGradient(listOf(AudioGold, AudioAmber))),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Rounded.GraphicEq,
-                                    contentDescription = null,
-                                    tint = Color(0xFF281600),
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Video to MP3 / M4A",
-                                    color = TextPrimary,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Bundled FFmpeg • Works completely offline",
-                                    color = AudioGold,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(16.dp))
-
-                        Text(
-                            text = "Select Output Quality",
-                            color = TextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(Modifier.height(8.dp))
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FormatChoiceCard(
-                                title = "MP3 320k",
-                                subtitle = "Studio Best",
-                                selected = selectedExt == "mp3" && selectedBitrate == 320,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                selectedExt = "mp3"
-                                selectedBitrate = 320
-                            }
-                            FormatChoiceCard(
-                                title = "MP3 192k",
-                                subtitle = "Balanced HQ",
-                                selected = selectedExt == "mp3" && selectedBitrate == 192,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                selectedExt = "mp3"
-                                selectedBitrate = 192
-                            }
-                            FormatChoiceCard(
-                                title = "M4A Best",
-                                subtitle = "Original Fast",
-                                selected = selectedExt == "m4a",
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                selectedExt = "m4a"
-                                selectedBitrate = 192
-                            }
-                        }
-
-                        Spacer(Modifier.height(16.dp))
-
-                        if (uiState.isConvertingLocal) {
-                            Surface(
-                                color = AudioAmberSoft,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = uiState.convertStatus.ifBlank { "Converting..." },
-                                            color = AudioGold,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "${uiState.convertProgress.toInt()}%",
-                                            color = AudioGold,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                    }
-                                    LinearProgressIndicator(
-                                        progress = { (uiState.convertProgress / 100f).coerceIn(0f, 1f) },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(7.dp)
-                                            .clip(RoundedCornerShape(999.dp)),
-                                        color = AudioAmber,
-                                        trackColor = SurfaceElevated
-                                    )
-                                }
-                            }
-                        } else {
-                            GradientActionButton(
-                                text = "Pick Video from Gallery",
-                                icon = Icons.Rounded.VideoLibrary,
-                                colors = listOf(AudioAmber, AudioGold),
-                                contentColor = Color(0xFF281600),
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { videoPicker.launch("video/*") }
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
-                GlassCard(modifier = Modifier.fillMaxWidth(), accentBorder = EmeraldPrimary.copy(alpha = 0.5f)) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Download Engine (yt-dlp + FFmpeg)",
-                                color = TextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Icon(
-                                Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = EmeraldBright,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        Spacer(Modifier.height(6.dp))
-                        val verText = when (val s = uiState.engineStatus) {
-                            is EngineStatus.Ready -> "Version: ${s.version ?: "Installed"} • Active"
-                            is EngineStatus.Initializing -> "Initializing engine..."
-                            is EngineStatus.Error -> "Error: ${s.message}"
-                        }
-                        Text(verText, color = EmeraldBright, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "If Facebook, YouTube, or Instagram updates its video format, tap below to update yt-dlp directly inside the app.",
-                            color = TextSecondary,
-                            fontSize = 11.sp
-                        )
-
-                        if (!uiState.updateMessage.isNullOrBlank()) {
-                            Spacer(Modifier.height(10.dp))
-                            Surface(
-                                color = EmeraldSoft,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = uiState.updateMessage,
-                                    color = EmeraldBright,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.padding(10.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(14.dp))
-
-                        OutlinedButton(
-                            onClick = onUpdateEngine,
-                            enabled = !uiState.isUpdatingEngine,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(44.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, EmeraldBright.copy(alpha = 0.5f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldBright)
-                        ) {
-                            if (uiState.isUpdatingEngine) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = EmeraldBright
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text("Updating...", fontSize = 13.sp)
-                            } else {
-                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Update yt-dlp Engine", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
+        item {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentBorder = WarmOrange,
+                secondaryBorder = AudioGold
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(EmeraldSoft),
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Brush.linearGradient(listOf(AudioGold, WarmOrange))),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.Info, contentDescription = null, tint = EmeraldBright, modifier = Modifier.size(17.dp))
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("About VidSaver", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = "Built for personal use with publicly available and permitted videos from Facebook, YouTube, Instagram, and TikTok. Private or login-protected videos cannot be downloaded.",
-                                color = TextSecondary,
-                                fontSize = 11.sp,
-                                lineHeight = 16.sp
+                            Icon(
+                                Icons.Rounded.GraphicEq,
+                                contentDescription = null,
+                                tint = Color(0xFF281600),
+                                modifier = Modifier.size(26.dp)
                             )
                         }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "Video to MP3 / M4A",
+                                color = TextPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Bundled FFmpeg • Works completely offline",
+                                color = AudioGold,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+
+                    Text(
+                        text = "Select Output Quality",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FormatChoiceCard(
+                            title = "MP3 320k",
+                            subtitle = "Studio Best",
+                            selected = selectedExt == "mp3" && selectedBitrate == 320,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            selectedExt = "mp3"
+                            selectedBitrate = 320
+                        }
+                        FormatChoiceCard(
+                            title = "MP3 192k",
+                            subtitle = "Balanced HQ",
+                            selected = selectedExt == "mp3" && selectedBitrate == 192,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            selectedExt = "mp3"
+                            selectedBitrate = 192
+                        }
+                        FormatChoiceCard(
+                            title = "M4A Best",
+                            subtitle = "Original Fast",
+                            selected = selectedExt == "m4a",
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            selectedExt = "m4a"
+                            selectedBitrate = 192
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+
+                    if (uiState.isConvertingLocal) {
+                        Surface(
+                            color = AudioAmberSoft,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = uiState.convertStatus.ifBlank { "Converting..." },
+                                        color = AudioGold,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${uiState.convertProgress.toInt()}%",
+                                        color = AudioGold,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { (uiState.convertProgress / 100f).coerceIn(0f, 1f) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(7.dp)
+                                        .clip(RoundedCornerShape(999.dp)),
+                                    color = AudioAmber,
+                                    trackColor = SurfaceElevated
+                                )
+                            }
+                        }
+                    } else {
+                        GradientActionButton(
+                            text = "Pick Video from Gallery",
+                            icon = Icons.Rounded.VideoLibrary,
+                            colors = listOf(WarmOrange, AudioGold),
+                            contentColor = Color(0xFF281600),
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { videoPicker.launch("video/*") }
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentBorder = VividPurple,
+                secondaryBorder = ElectricCyan
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Download Engine (yt-dlp + FFmpeg)",
+                            color = TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Icon(
+                            Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = NeonGreen,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+                    val verText = when (val s = uiState.engineStatus) {
+                        is EngineStatus.Ready -> "Version: ${s.version ?: "Installed"} • Active"
+                        is EngineStatus.Initializing -> "Initializing engine..."
+                        is EngineStatus.Error -> "Error: ${s.message}"
+                    }
+                    Text(verText, color = NeonGreen, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Instagram, Facebook, and YouTube change their extractors frequently. Update yt-dlp here anytime with one tap — especially if a public Instagram link stops loading.",
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp
+                    )
+
+                    if (!uiState.updateMessage.isNullOrBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Surface(
+                            color = EmeraldSoft,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = uiState.updateMessage,
+                                color = NeonGreen,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    OutlinedButton(
+                        onClick = onUpdateEngine,
+                        enabled = !uiState.isUpdatingEngine,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CyanBright.copy(alpha = 0.65f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CyanBright)
+                    ) {
+                        if (uiState.isUpdatingEngine) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = CyanBright
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Updating...", fontSize = 13.sp)
+                        } else {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Update yt-dlp Engine", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(PurpleBright.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Info, null, tint = PurpleBright, modifier = Modifier.size(17.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("About VidSaver", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Supports publicly accessible Facebook, YouTube, Instagram, and TikTok videos. VidSaver does not bypass private accounts, logins, or access controls.",
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp
+                        )
                     }
                 }
             }

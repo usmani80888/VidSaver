@@ -3,11 +3,14 @@ package com.ahmednawaz.vidsaver
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -15,18 +18,28 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -52,11 +66,14 @@ import com.ahmednawaz.vidsaver.ui.screens.HomeScreen
 import com.ahmednawaz.vidsaver.ui.screens.ToolsScreen
 import com.ahmednawaz.vidsaver.ui.theme.BgDark
 import com.ahmednawaz.vidsaver.ui.theme.BorderBright
-import com.ahmednawaz.vidsaver.ui.theme.EmeraldBright
-import com.ahmednawaz.vidsaver.ui.theme.EmeraldSoft
+import com.ahmednawaz.vidsaver.ui.theme.CyanBright
+import com.ahmednawaz.vidsaver.ui.theme.CyanSoft
+import com.ahmednawaz.vidsaver.ui.theme.ElectricCyan
+import com.ahmednawaz.vidsaver.ui.theme.NeonGreen
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceDark
 import com.ahmednawaz.vidsaver.ui.theme.TextSecondary
 import com.ahmednawaz.vidsaver.ui.theme.VidSaverTheme
+import com.ahmednawaz.vidsaver.ui.theme.VividPurple
 
 class MainActivity : ComponentActivity() {
 
@@ -64,80 +81,146 @@ class MainActivity : ComponentActivity() {
     private var launchedFromShareIntent = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Proper edge-to-edge with crisp light system bar icons over dark navy background
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
 
         launchedFromShareIntent = handleShareIntent(intent)
 
         setContent {
             VidSaverTheme {
-                // Clean English Left-to-Right (LTR) layout
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     val uiState by viewModel.uiState.collectAsState()
 
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(BgDark)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0xFF0A122E),
+                                        BgDark,
+                                        Color(0xFF060B1A)
+                                    )
+                                )
+                            )
                     ) {
-                        when (uiState.selectedTab) {
-                            AppTab.HOME -> HomeScreen(
-                                uiState = uiState,
-                                onUrlChange = viewModel::onUrlInputChange,
-                                onFetchClick = { viewModel.fetchMediaInfo() },
-                                onClearClick = viewModel::clearCurrentLink,
-                                onDownloadOptionClick = viewModel::startDownload,
-                                onCancelDownload = viewModel::cancelActiveDownload,
-                                onPreviewVideo = viewModel::openPreviewPlayer,
-                                onPlayHistoryItem = ::openHistoryItem,
-                                onShareHistoryItem = ::shareHistoryItem,
-                                onDismissBanner = viewModel::clearBanner
-                            )
-
-                            AppTab.DOWNLOADS -> DownloadsScreen(
-                                history = uiState.history,
-                                onPlay = ::openHistoryItem,
-                                onShare = ::shareHistoryItem,
-                                onConvertToAudio = { item ->
-                                    viewModel.selectTab(AppTab.TOOLS)
-                                    viewModel.convertVideoUriToAudio(
-                                        uri = Uri.parse(item.mediaUriString),
-                                        title = item.title,
-                                        bitrateKbps = 320,
-                                        extension = "mp3"
+                        // Subtle top-right purple & top-left cyan ambient glows behind content (never behind system icons ambiguously)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            ElectricCyan.copy(alpha = 0.14f),
+                                            Color.Transparent,
+                                            VividPurple.copy(alpha = 0.18f)
+                                        )
                                     )
-                                },
-                                onDelete = viewModel::deleteHistoryItem
-                            )
+                                )
+                        )
 
-                            AppTab.TOOLS -> ToolsScreen(
-                                uiState = uiState,
-                                onPickVideoAndConvert = { uri, bitrate, ext ->
-                                    viewModel.convertVideoUriToAudio(
-                                        uri = uri,
-                                        bitrateKbps = bitrate,
-                                        extension = ext
+                        Scaffold(
+                            containerColor = Color.Transparent,
+                            contentWindowInsets = WindowInsets.safeDrawing,
+                            bottomBar = {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .windowInsetsPadding(
+                                            WindowInsets.navigationBars.union(WindowInsets.displayCutout)
+                                        )
+                                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                                ) {
+                                    FloatingBottomNavBar(
+                                        selectedTab = uiState.selectedTab,
+                                        activeDownloadCount = uiState.activeDownloadCount,
+                                        onSelectTab = viewModel::selectTab
                                     )
-                                },
-                                onUpdateEngine = viewModel::updateYtDlpEngine
-                            )
+                                }
+                            }
+                        ) { innerPadding ->
+                            // Apply top + horizontal safeDrawing padding cleanly; pass bottom inset into LazyColumn
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(
+                                        top = innerPadding.calculateTopPadding()
+                                    )
+                            ) {
+                                val listBottomPad = PaddingValues(bottom = innerPadding.calculateBottomPadding())
+
+                                when (uiState.selectedTab) {
+                                    AppTab.HOME -> HomeScreen(
+                                        uiState = uiState,
+                                        bottomContentPadding = listBottomPad,
+                                        onUrlChange = viewModel::onUrlInputChange,
+                                        onFetchClick = { viewModel.fetchMediaInfo() },
+                                        onClearClick = viewModel::clearCurrentLink,
+                                        onDownloadOptionClick = viewModel::startDownload,
+                                        onPauseTask = viewModel::pauseTask,
+                                        onResumeTask = viewModel::resumeTask,
+                                        onCancelTask = viewModel::cancelTask,
+                                        onRetryTask = viewModel::retryTask,
+                                        onDismissTask = viewModel::dismissTask,
+                                        onPreviewVideo = viewModel::openPreviewPlayer,
+                                        onPlayHistoryItem = ::openHistoryItem,
+                                        onShareHistoryItem = ::shareHistoryItem,
+                                        onOpenConverterTab = { viewModel.selectTab(AppTab.TOOLS) },
+                                        onOpenLibraryTab = { viewModel.selectTab(AppTab.DOWNLOADS) },
+                                        onDismissBanner = viewModel::clearBanner
+                                    )
+
+                                    AppTab.DOWNLOADS -> DownloadsScreen(
+                                        tasks = uiState.tasks,
+                                        history = uiState.history,
+                                        bottomContentPadding = listBottomPad,
+                                        onPauseTask = viewModel::pauseTask,
+                                        onResumeTask = viewModel::resumeTask,
+                                        onCancelTask = viewModel::cancelTask,
+                                        onRetryTask = viewModel::retryTask,
+                                        onDismissTask = viewModel::dismissTask,
+                                        onPlay = ::openHistoryItem,
+                                        onShare = ::shareHistoryItem,
+                                        onConvertToAudio = { item ->
+                                            viewModel.selectTab(AppTab.TOOLS)
+                                            viewModel.convertVideoUriToAudio(
+                                                uri = Uri.parse(item.mediaUriString),
+                                                title = item.title,
+                                                bitrateKbps = 320,
+                                                extension = "mp3"
+                                            )
+                                        },
+                                        onDelete = viewModel::deleteHistoryItem
+                                    )
+
+                                    AppTab.TOOLS -> ToolsScreen(
+                                        uiState = uiState,
+                                        bottomContentPadding = listBottomPad,
+                                        onPickVideoAndConvert = { uri, bitrate, ext ->
+                                            viewModel.convertVideoUriToAudio(
+                                                uri = uri,
+                                                bitrateKbps = bitrate,
+                                                extension = ext
+                                            )
+                                        },
+                                        onUpdateEngine = viewModel::updateYtDlpEngine
+                                    )
+                                }
+                            }
                         }
 
-                        FloatingBottomNavBar(
-                            selectedTab = uiState.selectedTab,
-                            onSelectTab = viewModel::selectTab,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(horizontal = 20.dp, vertical = 14.dp)
-                        )
-                    }
-
-                    if (uiState.previewPlayerUri != null) {
-                        VideoPreviewDialog(
-                            title = uiState.previewPlayerTitle.orEmpty(),
-                            mediaUri = uiState.previewPlayerUri!!,
-                            onDismiss = viewModel::closePreviewPlayer
-                        )
+                        if (uiState.previewPlayerUri != null) {
+                            VideoPreviewDialog(
+                                title = uiState.previewPlayerTitle.orEmpty(),
+                                mediaUri = uiState.previewPlayerUri!!,
+                                onDismiss = viewModel::closePreviewPlayer
+                            )
+                        }
                     }
                 }
             }
@@ -146,7 +229,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        // Auto-detect copied Facebook / YouTube / Instagram / TikTok links when returning to the app
         if (hasFocus && !launchedFromShareIntent) {
             readClipboardText()?.let { clip ->
                 viewModel.checkClipboardForSupportedLink(clip)
@@ -219,6 +301,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun FloatingBottomNavBar(
     selectedTab: AppTab,
+    activeDownloadCount: Int,
     onSelectTab: (AppTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -226,8 +309,13 @@ private fun FloatingBottomNavBar(
         modifier = modifier.fillMaxWidth(),
         color = SurfaceDark.copy(alpha = 0.96f),
         shape = RoundedCornerShape(26.dp),
-        border = BorderStroke(1.dp, BorderBright.copy(alpha = 0.55f)),
-        shadowElevation = 12.dp
+        border = BorderStroke(
+            1.dp,
+            Brush.horizontalGradient(
+                listOf(CyanBright.copy(alpha = 0.45f), BorderBright.copy(alpha = 0.55f), VividPurple.copy(alpha = 0.45f))
+            )
+        ),
+        shadowElevation = 14.dp
     ) {
         Row(
             modifier = Modifier
@@ -246,21 +334,39 @@ private fun FloatingBottomNavBar(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(if (selected) EmeraldSoft else Color.Transparent)
+                        .background(if (selected) CyanSoft else Color.Transparent)
                         .clickable { onSelectTab(tab) }
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = tab.title,
-                            tint = if (selected) EmeraldBright else TextSecondary,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = tab.title,
+                                tint = if (selected) CyanBright else TextSecondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            if (tab == AppTab.DOWNLOADS && activeDownloadCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clip(CircleShape)
+                                        .background(NeonGreen),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = activeDownloadCount.coerceAtMost(9).toString(),
+                                        color = Color(0xFF031921),
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             text = tab.title,
-                            color = if (selected) EmeraldBright else TextSecondary,
+                            color = if (selected) CyanBright else TextSecondary,
                             fontSize = 10.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         )

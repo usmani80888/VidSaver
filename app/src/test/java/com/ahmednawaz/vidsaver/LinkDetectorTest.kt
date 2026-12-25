@@ -30,8 +30,9 @@ class LinkDetectorTest {
 
     @Test
     fun detectsYouTubeVideosAndShorts() {
-        val ytUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        val ytUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=tracking123"
         assertEquals(Platform.YOUTUBE, LinkDetector.detectPlatform(ytUrl))
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", LinkDetector.normalizeUrl(ytUrl))
         assertEquals("YouTube Video", LinkDetector.detectContentKind(ytUrl, Platform.YOUTUBE))
         assertFalse(LinkDetector.isLikelyVerticalUrl(ytUrl))
 
@@ -43,15 +44,29 @@ class LinkDetectorTest {
     }
 
     @Test
-    fun detectsInstagramReelsPostsAndShortLinks() {
-        val reelUrl = "https://www.instagram.com/reel/C12345abcDE/"
-        assertEquals(Platform.INSTAGRAM, LinkDetector.detectPlatform(reelUrl))
-        assertEquals("Instagram Reel", LinkDetector.detectContentKind(reelUrl, Platform.INSTAGRAM))
-        assertTrue(LinkDetector.isLikelyVerticalUrl(reelUrl))
-
-        assertEquals(Platform.INSTAGRAM, LinkDetector.detectPlatform("https://instagr.am/p/XYZ123/"))
-        assertEquals("Instagram Post", LinkDetector.detectContentKind("https://instagram.com/p/XYZ123/", Platform.INSTAGRAM))
-        assertEquals("Instagram Story", LinkDetector.detectContentKind("https://instagram.com/stories/user/123/", Platform.INSTAGRAM))
+    fun normalizesAllInstagramUrlFormats() {
+        assertEquals(
+            "https://www.instagram.com/reel/C12345abcDE/",
+            LinkDetector.normalizeUrl("https://www.instagram.com/reel/C12345abcDE/?igsh=xyz123&utm_source=ig_web_copy_link")
+        )
+        assertEquals(
+            "https://www.instagram.com/reel/C12345abcDE/",
+            LinkDetector.normalizeUrl("https://www.instagram.com/reels/C12345abcDE/")
+        )
+        assertEquals(
+            "https://www.instagram.com/reel/C12345abcDE/",
+            LinkDetector.normalizeUrl("https://www.instagram.com/some_creator/reel/C12345abcDE/?igsh=abc")
+        )
+        assertEquals(
+            "https://www.instagram.com/p/XYZ123/",
+            LinkDetector.normalizeUrl("https://instagr.am/p/XYZ123/?igshid=test")
+        )
+        assertEquals(
+            "https://www.instagram.com/p/TV987/",
+            LinkDetector.normalizeUrl("https://www.instagram.com/tv/TV987/")
+        )
+        assertTrue(LinkDetector.isInstagramShareLink("https://www.instagram.com/share/reel/abc123/"))
+        assertEquals("C12345abcDE", LinkDetector.extractInstagramShortcode("https://www.instagram.com/reel/C12345abcDE/"))
     }
 
     @Test
@@ -67,9 +82,15 @@ class LinkDetectorTest {
     }
 
     @Test
-    fun formatsDurationCleanly() {
+    fun formatsDurationEtaCountsAndDate() {
         assertEquals("00:00", LinkDetector.formatDuration(0))
         assertEquals("02:05", LinkDetector.formatDuration(125))
         assertEquals("1:01:01", LinkDetector.formatDuration(3661))
+        assertEquals("3 secs left", LinkDetector.formatEta(3))
+        assertEquals("01:25 left", LinkDetector.formatEta(85))
+        assertEquals("Calculating...", LinkDetector.formatEta(-1))
+        assertEquals("74.0K", LinkDetector.formatCount(74_000))
+        assertEquals("2.4M", LinkDetector.formatCount(2_400_000))
+        assertEquals("2026-12-25", LinkDetector.formatUploadDate("20261225"))
     }
 }

@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -46,25 +45,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.ahmednawaz.vidsaver.domain.LinkDetector
 import com.ahmednawaz.vidsaver.domain.MediaFormatBuilder
+import com.ahmednawaz.vidsaver.model.DownloadStatus
+import com.ahmednawaz.vidsaver.model.DownloadTask
 import com.ahmednawaz.vidsaver.model.HistoryItem
 import com.ahmednawaz.vidsaver.model.MediaType
+import com.ahmednawaz.vidsaver.ui.components.DownloadTaskCard
 import com.ahmednawaz.vidsaver.ui.components.GlassCard
 import com.ahmednawaz.vidsaver.ui.components.platformColor
-import com.ahmednawaz.vidsaver.ui.theme.AudioAmber
 import com.ahmednawaz.vidsaver.ui.theme.AudioAmberSoft
 import com.ahmednawaz.vidsaver.ui.theme.AudioGold
-import com.ahmednawaz.vidsaver.ui.theme.BgDark
 import com.ahmednawaz.vidsaver.ui.theme.BorderSubtle
-import com.ahmednawaz.vidsaver.ui.theme.EmeraldBright
-import com.ahmednawaz.vidsaver.ui.theme.EmeraldPrimary
+import com.ahmednawaz.vidsaver.ui.theme.CyanBright
+import com.ahmednawaz.vidsaver.ui.theme.CyanSoft
+import com.ahmednawaz.vidsaver.ui.theme.ElectricCyan
 import com.ahmednawaz.vidsaver.ui.theme.EmeraldSoft
 import com.ahmednawaz.vidsaver.ui.theme.ErrorRed
+import com.ahmednawaz.vidsaver.ui.theme.NeonGreen
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceCardHigh
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceDark
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceElevated
 import com.ahmednawaz.vidsaver.ui.theme.TextPrimary
 import com.ahmednawaz.vidsaver.ui.theme.TextSecondary
+import com.ahmednawaz.vidsaver.ui.theme.WarmOrange
 
 private enum class HistoryFilter(val label: String) {
     ALL("All"),
@@ -74,13 +78,23 @@ private enum class HistoryFilter(val label: String) {
 
 @Composable
 fun DownloadsScreen(
+    tasks: List<DownloadTask>,
     history: List<HistoryItem>,
+    bottomContentPadding: PaddingValues,
+    onPauseTask: (String) -> Unit,
+    onResumeTask: (String) -> Unit,
+    onCancelTask: (String) -> Unit,
+    onRetryTask: (String) -> Unit,
+    onDismissTask: (String) -> Unit,
     onPlay: (HistoryItem) -> Unit,
     onShare: (HistoryItem) -> Unit,
     onConvertToAudio: (HistoryItem) -> Unit,
     onDelete: (HistoryItem) -> Unit
 ) {
     var filter by remember { mutableStateOf(HistoryFilter.ALL) }
+    val activeOrPendingTasks = remember(tasks) {
+        tasks.filter { it.status != DownloadStatus.COMPLETED && it.status != DownloadStatus.CANCELLED }
+    }
     val videoCount = remember(history) { history.count { it.mediaType == MediaType.VIDEO } }
     val audioCount = remember(history) { history.count { it.mediaType == MediaType.AUDIO } }
     val filtered = remember(history, filter) {
@@ -91,46 +105,84 @@ fun DownloadsScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(180.dp)
-                .background(
-                    Brush.verticalGradient(listOf(Color(0xFF0E2530).copy(alpha = 0.65f), BgDark.copy(alpha = 0f)))
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = bottomContentPadding.calculateBottomPadding() + 18.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Column {
+                Text(
+                    text = "Downloads & Library",
+                    color = TextPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold
                 )
-        )
+                Text(
+                    text = "Saved in Movies/VidSaver & Music/VidSaver",
+                    color = TextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        ) {
-            Text(
-                text = "Library",
-                color = TextPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Text(
-                text = "Saved in Movies/VidSaver & Music/VidSaver",
-                color = TextSecondary,
-                fontSize = 11.sp
-            )
+        // Download Manager Section (Active, Paused, Failed)
+        if (activeOrPendingTasks.isNotEmpty()) {
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Downloading",
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Surface(color = CyanSoft, shape = RoundedCornerShape(999.dp)) {
+                        Text(
+                            text = activeOrPendingTasks.size.toString(),
+                            color = CyanBright,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            items(activeOrPendingTasks, key = { it.id }) { task ->
+                DownloadTaskCard(
+                    task = task,
+                    onPause = { onPauseTask(task.id) },
+                    onResume = { onResumeTask(task.id) },
+                    onCancel = { onCancelTask(task.id) },
+                    onRetry = { onRetryTask(task.id) },
+                    onPlay = { task.savedItem?.let(onPlay) },
+                    onShare = { task.savedItem?.let(onShare) },
+                    onDismiss = { onDismissTask(task.id) }
+                )
+            }
+        }
 
-            Spacer(Modifier.height(14.dp))
-
+        // Stats Strip
+        item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                StatChip("Total Files", history.size.toString(), TextPrimary, Modifier.weight(1f))
-                StatChip("Videos", videoCount.toString(), EmeraldBright, Modifier.weight(1f))
+                StatChip("Downloaded", history.size.toString(), CyanBright, Modifier.weight(1f))
+                StatChip("Videos", videoCount.toString(), NeonGreen, Modifier.weight(1f))
                 StatChip("Audio", audioCount.toString(), AudioGold, Modifier.weight(1f))
             }
+        }
 
-            Spacer(Modifier.height(12.dp))
-
+        // Filter Bar
+        item {
             Surface(
                 color = SurfaceDark,
                 shape = RoundedCornerShape(14.dp),
@@ -147,14 +199,14 @@ fun DownloadsScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) EmeraldSoft else Color.Transparent)
+                                .background(if (active) CyanSoft else Color.Transparent)
                                 .clickable { filter = item }
                                 .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = item.label,
-                                color = if (active) EmeraldBright else TextSecondary,
+                                color = if (active) CyanBright else TextSecondary,
                                 fontSize = 12.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                             )
@@ -162,68 +214,79 @@ fun DownloadsScreen(
                     }
                 }
             }
+        }
 
-            Spacer(Modifier.height(14.dp))
-
-            if (filtered.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = 80.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
+        // Downloaded List
+        if (filtered.isEmpty()) {
+            item {
+                GlassCard(modifier = Modifier.fillMaxWidth(), accentBorder = ElectricCyan.copy(alpha = 0.4f)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .size(62.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(SurfaceElevated),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(SurfaceElevated),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Rounded.FolderOpen,
-                                    contentDescription = null,
-                                    tint = EmeraldBright,
-                                    modifier = Modifier.size(34.dp)
-                                )
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = "No downloads yet",
-                                color = TextPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Share a Facebook, YouTube, or Instagram video to VidSaver to save it here.",
-                                color = TextSecondary,
-                                fontSize = 12.sp
+                            Icon(
+                                Icons.Rounded.FolderOpen,
+                                contentDescription = null,
+                                tint = CyanBright,
+                                modifier = Modifier.size(32.dp)
                             )
                         }
-                    }
-                }
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 104.dp)
-                ) {
-                    items(filtered, key = { it.id }) { item ->
-                        ProHistoryCard(
-                            item = item,
-                            onPlay = { onPlay(item) },
-                            onShare = { onShare(item) },
-                            onConvertToAudio = { onConvertToAudio(item) },
-                            onDelete = { onDelete(item) }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "No saved files yet",
+                            color = TextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Share a Facebook, YouTube, or Instagram video to VidSaver to see it here.",
+                            color = TextSecondary,
+                            fontSize = 12.sp
                         )
                     }
                 }
+            }
+        } else {
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Downloaded",
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Surface(color = EmeraldSoft, shape = RoundedCornerShape(999.dp)) {
+                        Text(
+                            text = filtered.size.toString(),
+                            color = NeonGreen,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            items(filtered, key = { it.id }) { item ->
+                LibraryItemCard(
+                    item = item,
+                    onPlay = { onPlay(item) },
+                    onShare = { onShare(item) },
+                    onConvertToAudio = { onConvertToAudio(item) },
+                    onDelete = { onDelete(item) }
+                )
             }
         }
     }
@@ -231,7 +294,7 @@ fun DownloadsScreen(
 
 @Composable
 private fun StatChip(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
-    GlassCard(modifier = modifier, cornerRadius = 14.dp) {
+    GlassCard(modifier = modifier, cornerRadius = 14.dp, accentBorder = valueColor.copy(alpha = 0.45f)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -245,7 +308,7 @@ private fun StatChip(label: String, value: String, valueColor: Color, modifier: 
 }
 
 @Composable
-private fun ProHistoryCard(
+private fun LibraryItemCard(
     item: HistoryItem,
     onPlay: () -> Unit,
     onShare: () -> Unit,
@@ -253,15 +316,21 @@ private fun ProHistoryCard(
     onDelete: () -> Unit
 ) {
     val isAudio = item.mediaType == MediaType.AUDIO
-    val accent = if (isAudio) AudioAmber else EmeraldPrimary
+    val accent = if (isAudio) WarmOrange else NeonGreen
+    val dateText = LinkDetector.formatDate(item.timestampMillis)
 
-    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, accentBorder = accent.copy(alpha = 0.5f)) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        accentBorder = accent.copy(alpha = 0.42f)
+    ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(66.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .width(88.dp)
+                        .height(60.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(if (isAudio) AudioAmberSoft else EmeraldSoft),
                     contentAlignment = Alignment.Center
                 ) {
@@ -277,7 +346,22 @@ private fun ProHistoryCard(
                             imageVector = if (isAudio) Icons.Rounded.AudioFile else Icons.Rounded.Videocam,
                             contentDescription = null,
                             tint = accent,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Surface(
+                        color = Color(0xCC050A18),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(4.dp)
+                    ) {
+                        Text(
+                            text = item.qualityTag,
+                            color = Color.White,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                         )
                     }
                 }
@@ -293,32 +377,30 @@ private fun ProHistoryCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(5.dp))
+                    Spacer(Modifier.height(4.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            color = accent.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = item.qualityTag,
-                                color = accent,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
                         Box(
                             modifier = Modifier
                                 .size(6.dp)
                                 .background(platformColor(item.platform), RoundedCornerShape(999.dp))
                         )
                         Text(
-                            text = "${item.platform.displayName} • ${MediaFormatBuilder.formatBytes(item.sizeBytes)}",
+                            text = buildString {
+                                append(MediaFormatBuilder.formatBytes(item.sizeBytes))
+                                append(" | ")
+                                append(item.extension.uppercase())
+                                if (dateText.isNotBlank()) {
+                                    append(" | ")
+                                    append(dateText)
+                                }
+                            },
                             color = TextSecondary,
-                            fontSize = 10.sp
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -342,9 +424,9 @@ private fun ProHistoryCard(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, null, tint = EmeraldBright, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Rounded.PlayArrow, null, tint = NeonGreen, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(3.dp))
-                    Text("Play", color = EmeraldBright, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Play", color = NeonGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
 
                 if (!isAudio) {

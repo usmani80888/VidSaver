@@ -2,10 +2,23 @@ package com.ahmednawaz.vidsaver.domain
 
 import com.ahmednawaz.vidsaver.model.Platform
 import java.net.URI
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object LinkDetector {
 
     private val urlRegex = Regex("""https?://[^\s<>"'\]\)]+""", RegexOption.IGNORE_CASE)
+
+    private val instagramShortcodeRegex = Regex(
+        """/(?:[A-Za-z0-9._-]+/)?(?:reel|reels|p|tv)/([A-Za-z0-9_-]+)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val trackingParams = setOf(
+        "igsh", "igshid", "utm_source", "utm_medium", "utm_campaign",
+        "utm_term", "utm_content", "fbclid", "si", "feature", "rdid", "share_url"
+    )
 
     /**
      * Extracts the first valid HTTP/HTTPS URL from shared text.
@@ -53,6 +66,63 @@ object LinkDetector {
         }
     }
 
+    /**
+     * Canonicalizes social URLs by stripping tracking parameters and converting
+     * alternate Instagram paths (/reels/, /username/reel/, /tv/, instagr.am)
+     * into standard URLs that extractors handle reliably.
+     */
+    fun normalizeUrl(rawUrl: String): String {
+        val trimmed = extractUrl(rawUrl) ?: rawUrl.trim()
+        val platform = detectPlatform(trimmed)
+
+        if (platform == Platform.INSTAGRAM) {
+            val path = runCatching { URI(trimmed).path.orEmpty() }.getOrDefault("")
+            val shortcodeMatch = instagramShortcodeRegex.find(path)
+            if (shortcodeMatch != null) {
+                val code = shortcodeMatch.groupValues[1]
+                val lowerPath = path.lowercase()
+                val segment = when {
+                    "/reel/" in lowerPath || "/reels/" in lowerPath -> "reel"
+                    else -> "p"
+                }
+                return "https://www.instagram.com/$segment/$code/"
+            }
+            // Keep /share/... and /stories/... clean without tracking params
+            return stripTrackingParams(trimmed)
+        }
+
+        return stripTrackingParams(trimmed)
+    }
+
+    fun extractInstagramShortcode(url: String?): String? {
+        if (url.isNullOrBlank()) return null
+        val path = runCatching { URI(url.trim()).path.orEmpty() }.getOrDefault("")
+        return instagramShortcodeRegex.find(path)?.groupValues?.getOrNull(1)
+    }
+
+    fun isInstagramShareLink(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        return detectPlatform(url) == Platform.INSTAGRAM &&
+            url.lowercase().contains("/share/")
+    }
+
+    fun stripTrackingParams(url: String): String {
+        return runCatching {
+            val uri = URI(url)
+            val query = uri.rawQuery
+            if (query.isNullOrBlank()) {
+                url
+            } else {
+                val kept = query.split("&").filter { pair ->
+                    val key = pair.substringBefore("=").lowercase()
+                    key.isNotBlank() && key !in trackingParams
+                }
+                val newQuery = if (kept.isEmpty()) null else kept.joinToString("&")
+                URI(uri.scheme, uri.authority, uri.path, newQuery, null).toString()
+            }
+        }.getOrDefault(url)
+    }
+
     fun detectContentKind(url: String?, platform: Platform): String {
         val lower = url.orEmpty().lowercase()
         return when (platform) {
@@ -68,10 +138,11 @@ object LinkDetector {
                 else -> "YouTube Video"
             }
             Platform.INSTAGRAM -> when {
-                "/reel/" in lower || "/reels/" in lower -> "Instagram Reel"
+                "/reel/" in lower || "/reels/" in lower || "/share/reel/" in lower -> "Instagram Reel"
                 "/stories/" in lower -> "Instagram Story"
                 "/tv/" in lower -> "IGTV Video"
-                "/p/" in lower -> "Instagram Post"
+                "/p/" in lower || "/share/p/" in lower -> "Instagram Post"
+                "/share/" in lower -> "Instagram Link"
                 else -> "Instagram Media"
             }
             Platform.TIKTOK -> "TikTok Video"
@@ -86,6 +157,7 @@ object LinkDetector {
             "/reels/" in lower ||
             "/shorts/" in lower ||
             "/share/r/" in lower ||
+            "/share/reel/" in lower ||
             "/stories/" in lower ||
             "tiktok.com" in lower
     }
@@ -107,5 +179,40 @@ object LinkDetector {
         } else {
             "%02d:%02d".format(minutes, secs)
         }
+    }
+
+    fun formatEta(etaSeconds: Long): String {
+        if (etaSeconds < 0L) return "Calculating..."
+        if (etaSeconds == 0L) return "Almost done"
+        val hours = etaSeconds / 3600
+        val mins = (etaSeconds % 3600) / 60
+        val secs = etaSeconds % 60
+        return when {
+            hours > 0 -> "%dh %02dm left".format(hours, mins)
+            mins > 0 -> "%02d:%02d left".format(mins, secs)
+            else -> "$secs ${if (secs == 1L) "sec" else "secs"} left"
+        }
+    }
+
+    fun formatCount(value: Long?): String? {
+        if (value == null || value <= 0L) return null
+        return when {
+            value >= 1_000_000_000L -> String.format(Locale.US, "%.1fB", value / 1_000_000_000.0)
+            value >= 1_000_000L -> String.format(Locale.US, "%.1fM", value / 1_000_000.0)
+            value >= 1_000L -> String.format(Locale.US, "%.1fK", value / 1_000.0)
+            else -> value.toString()
+        }
+    }
+
+    fun formatDate(millis: Long): String {
+        if (millis <= 0L) return ""
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(millis))
+    }
+
+    fun formatUploadDate(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        return if (raw.length == 8 && raw.all { it.isDigit() }) {
+            "${raw.substring(0, 4)}-${raw.substring(4, 6)}-${raw.substring(6, 8)}"
+        } else raw
     }
 }

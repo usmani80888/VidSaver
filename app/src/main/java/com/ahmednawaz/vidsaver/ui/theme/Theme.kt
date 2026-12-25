@@ -10,24 +10,34 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Flagship Midnight Obsidian Palette
-val BgDark = Color(0xFF070B14)
-val SurfaceDark = Color(0xFF0F172A)
-val SurfaceElevated = Color(0xFF16213A)
-val SurfaceCardHigh = Color(0xFF1C2B4B)
-val BorderSubtle = Color(0xFF233352)
-val BorderBright = Color(0xFF334973)
+// Dark Navy + Neon Green + Cyan + Purple + Orange Palette
+val BgDark = Color(0xFF050A18)
+val BgNavyDeep = Color(0xFF091026)
+val SurfaceDark = Color(0xFF0D1630)
+val SurfaceElevated = Color(0xFF132042)
+val SurfaceCardHigh = Color(0xFF192852)
+val BorderSubtle = Color(0xFF233663)
+val BorderBright = Color(0xFF36538F)
 
 // Signature Accents
-val EmeraldPrimary = Color(0xFF10B981)
-val EmeraldBright = Color(0xFF34D399)
-val TealAccent = Color(0xFF14B8A6)
-val EmeraldDark = Color(0xFF047857)
-val EmeraldSoft = Color(0x2010B981)
+val NeonGreen = Color(0xFF10F59D)
+val EmeraldPrimary = Color(0xFF10D08A)
+val EmeraldBright = Color(0xFF34F5B2)
+val EmeraldDark = Color(0xFF059669)
+val EmeraldSoft = Color(0x2210F59D)
 
+val ElectricCyan = Color(0xFF06B6D4)
+val CyanBright = Color(0xFF22D3EE)
+val CyanSoft = Color(0x2222D3EE)
+
+val VividPurple = Color(0xFF8B5CF6)
+val PurpleBright = Color(0xFFA855F7)
+val PurpleSoft = Color(0x248B5CF6)
+
+val WarmOrange = Color(0xFFFB923C)
 val AudioAmber = Color(0xFFF59E0B)
 val AudioGold = Color(0xFFFBBF24)
-val AudioAmberSoft = Color(0x20F59E0B)
+val AudioAmberSoft = Color(0x24F59E0B)
 
 // Platform Brand Colors
 val FacebookBlue = Color(0xFF1877F2)
@@ -37,8 +47,8 @@ val TikTokCyan = Color(0xFF22D3EE)
 val WhatsAppGreen = Color(0xFF25D366)
 
 val TextPrimary = Color(0xFFF8FAFC)
-val TextSecondary = Color(0xFF94A3B8)
-val TextMuted = Color(0xFF64748B)
+val TextSecondary = Color(0xFF9FB0CE)
+val TextMuted = Color(0xFF6B7FA3)
 val ErrorRed = Color(0xFFF87171)
 val ErrorBg = Color(0x22EF4444)
 
@@ -97,13 +107,15 @@ private val VidSaverTypography = Typography(
 
 private val VidSaverDarkColors = darkColorScheme(
     primary = EmeraldPrimary,
-    onPrimary = Color(0xFF022015),
+    onPrimary = Color(0xFF032116),
     primaryContainer = EmeraldSoft,
     onPrimaryContainer = Color(0xFFA7F3D0),
-    secondary = AudioAmber,
-    onSecondary = Color(0xFF281600),
-    secondaryContainer = AudioAmberSoft,
-    onSecondaryContainer = Color(0xFFFDE68A),
+    secondary = ElectricCyan,
+    onSecondary = Color(0xFF02202A),
+    secondaryContainer = CyanSoft,
+    onSecondaryContainer = Color(0xFFA5F3FC),
+    tertiary = VividPurple,
+    onTertiary = Color.White,
     background = BgDark,
     onBackground = TextPrimary,
     surface = SurfaceDark,
