@@ -1,17 +1,40 @@
 package com.ahmednawaz.vidsaver.model
 
-enum class Platform(val displayName: String, val shortCode: String) {
-    FACEBOOK("Facebook", "FB"),
-    YOUTUBE("YouTube", "YT"),
-    INSTAGRAM("Instagram", "IG"),
-    TIKTOK("TikTok", "TT"),
-    OTHER("Web Video", "WEB"),
-    UNKNOWN("Unknown", "—")
+enum class Platform(
+    val displayName: String,
+    val shortCode: String,
+    /** True ONLY for platforms verified via live public-link tests without bypassing auth. */
+    val isVerifiedForHomeCard: Boolean = false
+) {
+    FACEBOOK("Facebook", "FB", isVerifiedForHomeCard = true),
+    YOUTUBE("YouTube", "YT", isVerifiedForHomeCard = true),
+    INSTAGRAM("Instagram", "IG", isVerifiedForHomeCard = true),
+    TIKTOK("TikTok", "TT", isVerifiedForHomeCard = true),
+    PINTEREST("Pinterest", "PIN", isVerifiedForHomeCard = true),
+    DAILYMOTION("Dailymotion", "DM", isVerifiedForHomeCard = true),
+    X("X (Twitter)", "X", isVerifiedForHomeCard = true),
+    // Detector + error classification ready, hidden from Home UI because anonymous access requires login cookies.
+    VIMEO("Vimeo", "VM", isVerifiedForHomeCard = false),
+    REDDIT("Reddit", "RD", isVerifiedForHomeCard = false),
+    OTHER("Web Video", "WEB", isVerifiedForHomeCard = false),
+    UNKNOWN("Unknown", "—", isVerifiedForHomeCard = false);
+
+    companion object {
+        val verifiedExtraPlatforms: List<Platform>
+            get() = entries.filter {
+                it.isVerifiedForHomeCard &&
+                    it != FACEBOOK &&
+                    it != YOUTUBE &&
+                    it != INSTAGRAM &&
+                    it != TIKTOK
+            }
+    }
 }
 
 enum class MediaType {
     VIDEO,
-    AUDIO
+    AUDIO,
+    PHOTO
 }
 
 enum class DownloadStatus {
@@ -82,7 +105,7 @@ sealed class MediaError(
     data class ExpiredMediaUrl(val detail: String = "") : MediaError(
         category = "EXPIRED_MEDIA_URL",
         userTitle = "Expired or Unavailable",
-        userMessage = "This video link has expired, been deleted, or contains no downloadable video stream.",
+        userMessage = "This link has expired, been deleted, or contains no downloadable media.",
         canRetry = false
     )
 
@@ -96,14 +119,14 @@ sealed class MediaError(
     data class UnsupportedUrl(val detail: String = "") : MediaError(
         category = "UNSUPPORTED_URL",
         userTitle = "Unsupported URL",
-        userMessage = "Please share a valid Facebook, YouTube, Instagram, or TikTok video link.",
+        userMessage = "No supported public video or photo was found at this link. Try Facebook, YouTube, Instagram, TikTok, or another public media link.",
         canRetry = false
     )
 
     data class ExtractorError(val detail: String) : MediaError(
         category = "EXTRACTOR_ERROR",
-        userTitle = "Could Not Load Video",
-        userMessage = detail.ifBlank { "Unable to extract video formats right now. Try updating yt-dlp or retrying." },
+        userTitle = "Could Not Load Media",
+        userMessage = detail.ifBlank { "Unable to extract media formats right now. Try updating yt-dlp or retrying." },
         canRetry = true,
         suggestUpdate = true
     )
@@ -145,6 +168,7 @@ data class MediaInfoState(
     val previewStreamUrl: String?,
     val videoOptions: List<DownloadOption>,
     val audioOptions: List<DownloadOption>,
+    val photoOptions: List<DownloadOption> = emptyList(),
     val directFallbackUsed: Boolean = false
 )
 
@@ -190,16 +214,32 @@ data class HistoryItem(
 
 enum class DefaultQuality(val label: String, val targetHeight: Int?, val preferAudioMp3_320: Boolean = false) {
     BEST("Best", null),
+    P2160("4K", 2160),
+    P1440("2K", 1440),
     P1080("1080p", 1080),
     P720("720p", 720),
     P480("480p", 480),
     AUDIO_MP3_320("MP3 320k", null, preferAudioMp3_320 = true)
 }
 
+enum class ThemeAccent(val label: String, val primaryHex: Long, val secondaryHex: Long) {
+    NEON_GREEN("Neon Green", 0xFF10F59D, 0xFF22D3EE),
+    ELECTRIC_CYAN("Cyan", 0xFF22D3EE, 0xFF38BDF8),
+    VIVID_PURPLE("Purple", 0xFFA855F7, 0xFFE879F9),
+    SUNSET_ORANGE("Orange", 0xFFFB923C, 0xFFFBBF24)
+}
+
+enum class AppLanguage(val label: String, val nativeLabel: String) {
+    ENGLISH("English", "English"),
+    URDU("Urdu", "اردو")
+}
+
 data class DownloadSettings(
     val defaultQuality: DefaultQuality = DefaultQuality.BEST,
     val wifiOnly: Boolean = false,
-    val maxParallelDownloads: Int = 2
+    val maxParallelDownloads: Int = 2,
+    val themeAccent: ThemeAccent = ThemeAccent.NEON_GREEN,
+    val language: AppLanguage = AppLanguage.ENGLISH
 )
 
 enum class LibrarySort(val label: String) {
@@ -216,7 +256,11 @@ enum class LibraryPlatformFilter(val label: String) {
     YOUTUBE("YouTube"),
     INSTAGRAM("Instagram"),
     TIKTOK("TikTok"),
-    AUDIO("Audio")
+    PINTEREST("Pinterest"),
+    DAILYMOTION("Dailymotion"),
+    X("X"),
+    AUDIO("Audio"),
+    PHOTOS("Photos")
 }
 
 data class StorageSummary(
@@ -225,6 +269,8 @@ data class StorageSummary(
     val videoBytes: Long,
     val audioCount: Int,
     val audioBytes: Long,
+    val photoCount: Int = 0,
+    val photoBytes: Long = 0L,
     val deviceFreeBytes: Long?
 )
 
@@ -233,7 +279,8 @@ data class DuplicatePrompt(
     val option: DownloadOption,
     val existingTitle: String,
     val existingQualityLabel: String,
-    val isActiveOrPaused: Boolean
+    val isActiveOrPaused: Boolean,
+    val customFileName: String? = null
 )
 
 sealed class EngineStatus {

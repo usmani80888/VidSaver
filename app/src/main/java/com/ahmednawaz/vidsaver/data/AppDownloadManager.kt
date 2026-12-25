@@ -92,12 +92,15 @@ class AppDownloadManager(
         )
     }
 
-    fun enqueue(mediaInfo: MediaInfoState, option: DownloadOption): DownloadTask {
+    fun enqueue(mediaInfo: MediaInfoState, option: DownloadOption, customTitle: String? = null): DownloadTask {
         val taskId = "dl_${UUID.randomUUID().toString().take(8)}"
         val tempDir = repository.taskTempDir(taskId)
-        val cleanBase = MediaStoreSaver.sanitizeFilename(mediaInfo.title)
-            .ifBlank { "${mediaInfo.platform.displayName}_video" }
-        val fileName = "$cleanBase.${option.extension}"
+        val effectiveTitle = MediaStoreSaver.sanitizeCustomBaseName(
+            customTitle,
+            fallback = mediaInfo.title.ifBlank { "${mediaInfo.platform.displayName}_media" }
+        )
+        val fileName = "$effectiveTitle.${option.extension}"
+        val effectiveInfo = mediaInfo.copy(title = effectiveTitle)
 
         val settings = settingsStore.settings.value
         val onWifi = networkMonitor.refresh()
@@ -106,7 +109,7 @@ class AppDownloadManager(
         val task = DownloadTask(
             id = taskId,
             sourceUrl = mediaInfo.sourceUrl,
-            mediaInfo = mediaInfo,
+            mediaInfo = effectiveInfo,
             option = option,
             fileName = fileName,
             platform = mediaInfo.platform,

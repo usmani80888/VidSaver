@@ -221,6 +221,38 @@ class DownloadRepository(private val context: Context) {
             canonicalUrl = InstagramEmbedExtractor.resolveShareRedirect(canonicalUrl)
         }
 
+        // Direct image URLs (e.g., i.redd.it, i.pinimg.com, direct .jpg/.png/.webp links)
+        if (LinkDetector.isDirectImageUrl(canonicalUrl)) {
+            val photoOpts = MediaFormatBuilder.buildPhotoOptions(
+                directImageUrl = canonicalUrl,
+                hasVideoStreams = false,
+                label = "Download Photo"
+            )
+            if (photoOpts.isNotEmpty()) {
+                val baseTitle = canonicalUrl.substringAfterLast('/').substringBefore('?').substringBeforeLast('.')
+                    .ifBlank { "${platform.displayName}_Photo" }
+                return@withContext Result.success(
+                    MediaInfoState(
+                        sourceUrl = extracted,
+                        normalizedUrl = canonicalUrl,
+                        platform = platform,
+                        contentKind = LinkDetector.detectContentKind(canonicalUrl, platform),
+                        isVertical = false,
+                        resolutionLabel = "Original Image",
+                        title = baseTitle,
+                        uploader = platform.displayName,
+                        thumbnailUrl = canonicalUrl,
+                        durationSeconds = 0L,
+                        previewStreamUrl = null,
+                        videoOptions = emptyList(),
+                        audioOptions = emptyList(),
+                        photoOptions = photoOpts,
+                        directFallbackUsed = true
+                    )
+                )
+            }
+        }
+
         if (!initialized) {
             initializeEngine().getOrElse {
                 return@withContext Result.failure(
@@ -258,12 +290,22 @@ class DownloadRepository(private val context: Context) {
                 val description = info.description.orEmpty().trim()
                 val uploader = info.uploader?.takeIf { it.isNotBlank() } ?: platform.displayName
                 val isVertical = MediaFormatBuilder.detectIsVertical(info, canonicalUrl)
+                val contentKind = if (platform == Platform.OTHER) {
+                    val extName = info.extractorKey?.takeIf {
+                        it.isNotBlank() && !it.equals("generic", true)
+                    } ?: info.extractor?.takeIf {
+                        it.isNotBlank() && !it.equals("generic", true)
+                    }
+                    extName?.replaceFirstChar { it.uppercase() } ?: "Web Video"
+                } else {
+                    LinkDetector.detectContentKind(canonicalUrl, platform)
+                }
 
                 MediaInfoState(
                     sourceUrl = extracted,
                     normalizedUrl = canonicalUrl,
                     platform = platform,
-                    contentKind = LinkDetector.detectContentKind(canonicalUrl, platform),
+                    contentKind = contentKind,
                     isVertical = isVertical,
                     resolutionLabel = MediaFormatBuilder.detectResolutionSummary(info, isVertical),
                     title = title,
@@ -277,6 +319,7 @@ class DownloadRepository(private val context: Context) {
                     previewStreamUrl = MediaFormatBuilder.pickPreviewStreamUrl(info),
                     videoOptions = MediaFormatBuilder.buildVideoOptions(info),
                     audioOptions = MediaFormatBuilder.buildAudioOptions(info),
+                    photoOptions = emptyList(),
                     directFallbackUsed = false
                 )
             }
@@ -532,8 +575,9 @@ class DownloadRepository(private val context: Context) {
         tempDir: File,
         onProgress: (ProgressSnapshot) -> Unit
     ): File {
-        val rawVideoFile = File(tempDir, "$baseTitle.mp4.part")
-        val existingBytes = if (rawVideoFile.exists()) rawVideoFile.length() else 0L
+        val targetExt = if (option.mediaType == MediaType.PHOTO) option.extension.lowercase().ifBlank { "jpg" } else "mp4"
+        val rawPartFile = File(tempDir, "$baseTitle.$targetExt.part")
+        val existingBytes = if (rawPartFile.exists()) rawPartFile.length() else 0L
 
         val conn = (URL(directUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -553,7 +597,7 @@ class DownloadRepository(private val context: Context) {
             val code = conn.responseCode
             if (code == 403 || code == 410 || code == 404) {
                 throw MediaException(
-                    MediaError.ExpiredMediaUrl("Media URL expired (HTTP $code). Reload the video and try again.")
+                    MediaError.ExpiredMediaUrl("Media URL expired (HTTP $code). Reload and try again.")
                 )
             }
             if (code !in 200..299 && code != 206) {
@@ -574,7 +618,7 @@ class DownloadRepository(private val context: Context) {
             val buffer = ByteArray(32 * 1024)
 
             conn.inputStream.use { input ->
-                RandomAccessFile(rawVideoFile, "rw").use { raf ->
+                RandomAccessFile(rawPartFile, "rw").use { raf ->
                     if (isResume) raf.seek(existingBytes) else raf.setLength(0L)
                     var sessionBytes = 0L
                     while (true) {
@@ -596,6 +640,11 @@ class DownloadRepository(private val context: Context) {
                             val eta = if (totalBytes > 0L && speed > 0L) {
                                 ((totalBytes - downloaded).coerceAtLeast(0L) / speed)
                             } else -1L
+                            val msg = when (option.mediaType) {
+                                MediaType.AUDIO -> "Downloading source video..."
+                                MediaType.PHOTO -> "Downloading photo..."
+                                MediaType.VIDEO -> "Downloading video..."
+                            }
                             onProgress(
                                 ProgressSnapshot(
                                     progressPercent = pct,
@@ -603,7 +652,7 @@ class DownloadRepository(private val context: Context) {
                                     totalBytes = totalBytes,
                                     speedBytesPerSec = speed,
                                     etaSeconds = eta,
-                                    statusMessage = if (option.mediaType == MediaType.AUDIO) "Downloading source video..." else "Downloading video..."
+                                    statusMessage = msg
                                 )
                             )
                         }
@@ -614,16 +663,20 @@ class DownloadRepository(private val context: Context) {
             conn.disconnect()
         }
 
-        val completedMp4 = File(tempDir, "$baseTitle.mp4")
-        if (completedMp4.exists()) completedMp4.delete()
-        if (!rawVideoFile.renameTo(completedMp4)) {
-            rawVideoFile.copyTo(completedMp4, overwrite = true)
-            rawVideoFile.delete()
+        val completedFile = File(tempDir, "$baseTitle.$targetExt")
+        if (completedFile.exists()) completedFile.delete()
+        if (!rawPartFile.renameTo(completedFile)) {
+            rawPartFile.copyTo(completedFile, overwrite = true)
+            rawPartFile.delete()
+        }
+
+        if (option.mediaType == MediaType.PHOTO) {
+            return completedFile
         }
 
         if (option.mediaType == MediaType.AUDIO) {
             if (!initialized) initializeEngine().getOrThrow()
-            val finalSize = completedMp4.length()
+            val finalSize = completedFile.length()
             onProgress(
                 ProgressSnapshot(
                     progressPercent = 96f,
@@ -637,12 +690,12 @@ class DownloadRepository(private val context: Context) {
             )
             val ext = option.extension.lowercase()
             val audioFile = File(tempDir, "$baseTitle.$ext")
-            runBundledFfmpeg(completedMp4, audioFile, ext, option.audioBitrateKbps ?: 320)
-            completedMp4.delete()
+            runBundledFfmpeg(completedFile, audioFile, ext, option.audioBitrateKbps ?: 320)
+            completedFile.delete()
             return audioFile
         }
 
-        return completedMp4
+        return completedFile
     }
 
     suspend fun convertLocalVideoToAudio(

@@ -13,6 +13,7 @@ import com.ahmednawaz.vidsaver.domain.DuplicateMatch
 import com.ahmednawaz.vidsaver.domain.EngineDiagnostics
 import com.ahmednawaz.vidsaver.domain.InstagramEmbedExtractor
 import com.ahmednawaz.vidsaver.domain.LinkDetector
+import com.ahmednawaz.vidsaver.model.AppLanguage
 import com.ahmednawaz.vidsaver.model.AppTab
 import com.ahmednawaz.vidsaver.model.DefaultQuality
 import com.ahmednawaz.vidsaver.model.DownloadOption
@@ -25,6 +26,7 @@ import com.ahmednawaz.vidsaver.model.MediaError
 import com.ahmednawaz.vidsaver.model.MediaException
 import com.ahmednawaz.vidsaver.model.MediaInfoState
 import com.ahmednawaz.vidsaver.model.Platform
+import com.ahmednawaz.vidsaver.model.ThemeAccent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +42,7 @@ data class VidSaverUiState(
     val detectedKind: String = "",
     val isFetchingInfo: Boolean = false,
     val mediaInfo: MediaInfoState? = null,
+    val customFileNameInput: String = "",
     val activeError: MediaError? = null,
     val infoBanner: String? = null,
     val tasks: List<DownloadTask> = emptyList(),
@@ -50,6 +53,7 @@ data class VidSaverUiState(
     val isOnWifi: Boolean = true,
     val lastErrorCategory: String? = null,
     val pendingDuplicate: DuplicatePrompt? = null,
+    val isGuideOpen: Boolean = false,
     val shouldRequestNotificationPermission: Boolean = false,
     val isUpdatingEngine: Boolean = false,
     val updateMessage: String? = null,
@@ -232,11 +236,16 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                 detectedPlatform = Platform.UNKNOWN,
                 detectedKind = "",
                 mediaInfo = null,
+                customFileNameInput = "",
                 activeError = null,
                 infoBanner = null,
                 isFetchingInfo = false
             )
         }
+    }
+
+    fun onCustomFileNameChange(value: String) {
+        _uiState.update { it.copy(customFileNameInput = value) }
     }
 
     fun fetchMediaInfo(overrideUrl: String? = null) {
@@ -271,6 +280,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                         it.copy(
                             isFetchingInfo = false,
                             mediaInfo = info,
+                            customFileNameInput = info.title,
                             detectedPlatform = info.platform,
                             detectedKind = info.contentKind,
                             infoBanner = null
@@ -297,8 +307,10 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
      * Checks for duplicate normalized URL + media type + quality before enqueueing.
      * Deliberately keeps the Main Screen clean (no progress card/banner/speed shown there).
      */
-    fun startDownload(option: DownloadOption, force: Boolean = false) {
-        val info = _uiState.value.mediaInfo ?: return
+    fun startDownload(option: DownloadOption, force: Boolean = false, overrideCustomName: String? = null) {
+        val state = _uiState.value
+        val info = state.mediaInfo ?: return
+        val customName = (overrideCustomName ?: state.customFileNameInput).takeIf { it.isNotBlank() }
         if (!force) {
             val match = downloadManager.findDuplicate(info, option)
             if (match != null) {
@@ -308,14 +320,16 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                         option = option,
                         existingTitle = match.task.fileName,
                         existingQualityLabel = "${match.task.platform.displayName} • ${match.task.qualityTag}",
-                        isActiveOrPaused = true
+                        isActiveOrPaused = true,
+                        customFileName = customName
                     )
                     is DuplicateMatch.CompletedItem -> DuplicatePrompt(
                         mediaInfo = info,
                         option = option,
                         existingTitle = match.item.title,
                         existingQualityLabel = "${match.item.platform.displayName} • ${match.item.qualityTag}",
-                        isActiveOrPaused = false
+                        isActiveOrPaused = false,
+                        customFileName = customName
                     )
                 }
                 _uiState.update { it.copy(pendingDuplicate = prompt) }
@@ -327,7 +341,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
             notificationPromptedThisSession = true
             _uiState.update { it.copy(shouldRequestNotificationPermission = true) }
         }
-        downloadManager.enqueue(info, option)
+        downloadManager.enqueue(info, option, customTitle = customName)
     }
 
     fun consumeNotificationPermissionRequest() {
@@ -337,7 +351,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     fun confirmDuplicateDownloadAgain() {
         val prompt = _uiState.value.pendingDuplicate ?: return
         _uiState.update { it.copy(pendingDuplicate = null) }
-        startDownload(prompt.option, force = true)
+        startDownload(prompt.option, force = true, overrideCustomName = prompt.customFileName)
     }
 
     fun openDuplicateInLibrary() {
@@ -348,9 +362,19 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(pendingDuplicate = null) }
     }
 
+    fun openGuide() {
+        _uiState.update { it.copy(isGuideOpen = true) }
+    }
+
+    fun closeGuide() {
+        _uiState.update { it.copy(isGuideOpen = false) }
+    }
+
     fun setDefaultQuality(quality: DefaultQuality) = settingsStore.setDefaultQuality(quality)
     fun setWifiOnly(enabled: Boolean) = settingsStore.setWifiOnly(enabled)
     fun setMaxParallelDownloads(limit: Int) = settingsStore.setMaxParallelDownloads(limit)
+    fun setThemeAccent(accent: ThemeAccent) = settingsStore.setThemeAccent(accent)
+    fun setLanguage(language: AppLanguage) = settingsStore.setLanguage(language)
 
     fun pauseTask(taskId: String) = downloadManager.pause(taskId)
     fun resumeTask(taskId: String) = downloadManager.resume(taskId)

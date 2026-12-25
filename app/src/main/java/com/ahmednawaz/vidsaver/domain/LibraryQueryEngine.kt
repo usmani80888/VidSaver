@@ -8,8 +8,8 @@ import com.ahmednawaz.vidsaver.model.Platform
 import com.ahmednawaz.vidsaver.model.StorageSummary
 
 /**
- * Pure-Kotlin query engine for Library search, platform filter chips, sort ordering,
- * and real storage summary calculations.
+ * Pure-Kotlin query engine for Library search, platform/media filter chips, sort ordering,
+ * and real storage summary calculations including photos.
  */
 object LibraryQueryEngine {
 
@@ -28,7 +28,11 @@ object LibraryQueryEngine {
                 LibraryPlatformFilter.YOUTUBE -> item.platform == Platform.YOUTUBE
                 LibraryPlatformFilter.INSTAGRAM -> item.platform == Platform.INSTAGRAM
                 LibraryPlatformFilter.TIKTOK -> item.platform == Platform.TIKTOK
+                LibraryPlatformFilter.PINTEREST -> item.platform == Platform.PINTEREST
+                LibraryPlatformFilter.DAILYMOTION -> item.platform == Platform.DAILYMOTION
+                LibraryPlatformFilter.X -> item.platform == Platform.X
                 LibraryPlatformFilter.AUDIO -> item.mediaType == MediaType.AUDIO
+                LibraryPlatformFilter.PHOTOS -> item.mediaType == MediaType.PHOTO
             }
             if (!matchesPlatform) return@filter false
 
@@ -53,24 +57,35 @@ object LibraryQueryEngine {
         var videoBytes = 0L
         var audioCount = 0
         var audioBytes = 0L
+        var photoCount = 0
+        var photoBytes = 0L
 
         items.forEach { item ->
             val size = item.sizeBytes.coerceAtLeast(0L)
-            if (item.mediaType == MediaType.AUDIO) {
-                audioCount++
-                audioBytes += size
-            } else {
-                videoCount++
-                videoBytes += size
+            when (item.mediaType) {
+                MediaType.AUDIO -> {
+                    audioCount++
+                    audioBytes += size
+                }
+                MediaType.PHOTO -> {
+                    photoCount++
+                    photoBytes += size
+                }
+                MediaType.VIDEO -> {
+                    videoCount++
+                    videoBytes += size
+                }
             }
         }
 
         return StorageSummary(
-            totalBytes = videoBytes + audioBytes,
+            totalBytes = videoBytes + audioBytes + photoBytes,
             videoCount = videoCount,
             videoBytes = videoBytes,
             audioCount = audioCount,
             audioBytes = audioBytes,
+            photoCount = photoCount,
+            photoBytes = photoBytes,
             deviceFreeBytes = deviceFreeBytes?.takeIf { it >= 0L }
         )
     }

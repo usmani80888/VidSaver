@@ -222,13 +222,41 @@ object InstagramEmbedExtractor {
             val ogVid = ogVideoRegex.find(html)?.groupValues?.getOrNull(1)
             if (!ogVid.isNullOrBlank()) videoUrl = decodeHtmlEntities(ogVid)
         }
-        if (videoUrl.isNullOrBlank() || !videoUrl!!.startsWith("http", ignoreCase = true)) {
-            return null
-        }
-
         if (thumbUrl.isNullOrBlank()) {
             thumbUrl = displayUrlRegex.find(html)?.groupValues?.getOrNull(1)?.let(::unescapeJsonString)
                 ?: ogImageRegex.find(html)?.groupValues?.getOrNull(1)?.let(::decodeHtmlEntities)
+        }
+
+        if (videoUrl.isNullOrBlank() || !videoUrl!!.startsWith("http", ignoreCase = true)) {
+            val photoOpts = MediaFormatBuilder.buildPhotoOptions(
+                directImageUrl = thumbUrl,
+                hasVideoStreams = false,
+                label = "Download Photo"
+            )
+            if (photoOpts.isNotEmpty() && !canonicalUrl.contains("/reel/", ignoreCase = true)) {
+                return MediaInfoState(
+                    sourceUrl = canonicalUrl,
+                    normalizedUrl = canonicalUrl,
+                    platform = Platform.INSTAGRAM,
+                    contentKind = "Instagram Photo",
+                    isVertical = height > width && width > 0,
+                    resolutionLabel = if (width > 0 && height > 0) "${width}x${height} Photo" else "Original Photo",
+                    title = if (title.startsWith("Instagram Reel")) "Instagram Photo ($shortcode)" else title,
+                    description = description,
+                    uploader = uploader,
+                    viewCount = null,
+                    likeCount = likeCount,
+                    uploadDate = null,
+                    thumbnailUrl = thumbUrl,
+                    durationSeconds = 0L,
+                    previewStreamUrl = null,
+                    videoOptions = emptyList(),
+                    audioOptions = emptyList(),
+                    photoOptions = photoOpts,
+                    directFallbackUsed = true
+                )
+            }
+            return null
         }
 
         val isVertical = if (width > 0 && height > 0) height > width else LinkDetector.isLikelyVerticalUrl(canonicalUrl)

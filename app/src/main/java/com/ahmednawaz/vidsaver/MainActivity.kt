@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.ahmednawaz.vidsaver.model.AppLanguage
 import com.ahmednawaz.vidsaver.model.AppTab
 import com.ahmednawaz.vidsaver.model.HistoryItem
 import com.ahmednawaz.vidsaver.model.MediaType
@@ -75,14 +76,16 @@ import com.ahmednawaz.vidsaver.ui.VidSaverViewModel
 import com.ahmednawaz.vidsaver.ui.components.DuplicateDownloadDialog
 import com.ahmednawaz.vidsaver.ui.components.VideoPreviewDialog
 import com.ahmednawaz.vidsaver.ui.screens.DownloadsScreen
+import com.ahmednawaz.vidsaver.ui.screens.GuideDialog
 import com.ahmednawaz.vidsaver.ui.screens.HomeScreen
 import com.ahmednawaz.vidsaver.ui.screens.ToolsScreen
+import com.ahmednawaz.vidsaver.ui.theme.AppStrings
 import com.ahmednawaz.vidsaver.ui.theme.BgDark
 import com.ahmednawaz.vidsaver.ui.theme.BorderBright
 import com.ahmednawaz.vidsaver.ui.theme.CyanBright
 import com.ahmednawaz.vidsaver.ui.theme.ElectricCyan
-import com.ahmednawaz.vidsaver.ui.theme.NeonGreen
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceDark
+import com.ahmednawaz.vidsaver.ui.theme.UiStrings
 import com.ahmednawaz.vidsaver.ui.theme.VidSaverTheme
 import com.ahmednawaz.vidsaver.ui.theme.VividPurple
 
@@ -96,7 +99,6 @@ class MainActivity : ComponentActivity() {
     ) { /* Downloads continue fully regardless of grant/deny */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Proper edge-to-edge with crisp light system bar icons over dark navy background
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -108,12 +110,23 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             VidSaverTheme {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    val uiState by viewModel.uiState.collectAsState()
+                val uiState by viewModel.uiState.collectAsState()
+                val strings = remember(uiState.settings.language) {
+                    AppStrings.forLanguage(uiState.settings.language)
+                }
+                val accentColor = remember(uiState.settings.themeAccent) {
+                    Color(uiState.settings.themeAccent.primaryHex)
+                }
+                val layoutDir = if (uiState.settings.language == AppLanguage.URDU) {
+                    LayoutDirection.Rtl
+                } else {
+                    LayoutDirection.Ltr
+                }
+
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
                     val density = LocalDensity.current
                     var measuredBottomBarHeightPx by remember { mutableIntStateOf(0) }
 
-                    // Politely request POST_NOTIFICATIONS once on Android 13+ when starting first download
                     LaunchedEffect(uiState.shouldRequestNotificationPermission) {
                         if (uiState.shouldRequestNotificationPermission) {
                             viewModel.consumeNotificationPermissionRequest()
@@ -142,7 +155,6 @@ class MainActivity : ComponentActivity() {
                                 )
                             )
                     ) {
-                        // Subtle top-right purple & top-left cyan ambient glows behind content
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -182,14 +194,14 @@ class MainActivity : ComponentActivity() {
                                 ) {
                                     FloatingBottomNavBar(
                                         selectedTab = uiState.selectedTab,
+                                        strings = strings,
+                                        accentColor = accentColor,
                                         activeDownloadCount = uiState.activeDownloadCount,
                                         onSelectTab = viewModel::selectTab
                                     )
                                 }
                             }
                         ) { innerPadding ->
-                            // Use the greater of Scaffold innerPadding bottom and real measured bottomBar height
-                            // so the last card ALWAYS scrolls completely above both gesture & 3-button nav bars.
                             val measuredBottomDp = with(density) { measuredBottomBarHeightPx.toDp() }
                             val effectiveBottomPadding = maxOf(
                                 innerPadding.calculateBottomPadding(),
@@ -206,13 +218,17 @@ class MainActivity : ComponentActivity() {
                                 when (uiState.selectedTab) {
                                     AppTab.HOME -> HomeScreen(
                                         uiState = uiState,
+                                        strings = strings,
+                                        accentColor = accentColor,
                                         bottomContentPadding = listBottomPad,
                                         onUrlChange = viewModel::onUrlInputChange,
+                                        onCustomFileNameChange = viewModel::onCustomFileNameChange,
                                         onFetchClick = { viewModel.fetchMediaInfo() },
                                         onClearClick = viewModel::clearCurrentLink,
-                                        onDownloadOptionClick = viewModel::startDownload,
+                                        onDownloadOptionClick = { viewModel.startDownload(it) },
                                         onPreviewVideo = viewModel::openPreviewPlayer,
                                         onOpenConverterTab = { viewModel.selectTab(AppTab.TOOLS) },
+                                        onOpenGuide = viewModel::openGuide,
                                         onDismissBanner = viewModel::clearBanner
                                     )
 
@@ -242,6 +258,7 @@ class MainActivity : ComponentActivity() {
 
                                     AppTab.TOOLS -> ToolsScreen(
                                         uiState = uiState,
+                                        strings = strings,
                                         bottomContentPadding = listBottomPad,
                                         onPickVideoAndConvert = { uri, bitrate, ext ->
                                             viewModel.convertVideoUriToAudio(
@@ -253,6 +270,9 @@ class MainActivity : ComponentActivity() {
                                         onSetDefaultQuality = viewModel::setDefaultQuality,
                                         onSetWifiOnly = viewModel::setWifiOnly,
                                         onSetMaxParallelDownloads = viewModel::setMaxParallelDownloads,
+                                        onSetThemeAccent = viewModel::setThemeAccent,
+                                        onSetLanguage = viewModel::setLanguage,
+                                        onOpenGuide = viewModel::openGuide,
                                         onUpdateEngine = viewModel::updateYtDlpEngine,
                                         onImportCookies = viewModel::importAuthorizedCookies,
                                         onRemoveCookies = viewModel::removeAuthorizedCookies,
@@ -262,7 +282,14 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        // Duplicate protection dialog
+                        if (uiState.isGuideOpen) {
+                            GuideDialog(
+                                title = strings.guideTitle,
+                                accentColor = accentColor,
+                                onDismiss = viewModel::closeGuide
+                            )
+                        }
+
                         val dup = uiState.pendingDuplicate
                         if (dup != null) {
                             DuplicateDownloadDialog(
@@ -342,7 +369,11 @@ class MainActivity : ComponentActivity() {
 
     private fun openHistoryItem(item: HistoryItem) {
         val uri = Uri.parse(item.mediaUriString)
-        val mime = if (item.mediaType == MediaType.AUDIO) "audio/*" else "video/*"
+        val mime = when (item.mediaType) {
+            MediaType.AUDIO -> "audio/*"
+            MediaType.PHOTO -> "image/*"
+            MediaType.VIDEO -> "video/*"
+        }
         if (item.mediaType == MediaType.VIDEO) {
             viewModel.openPreviewPlayer(item.title, item.mediaUriString)
             return
@@ -353,13 +384,21 @@ class MainActivity : ComponentActivity() {
         }
         runCatching { startActivity(playIntent) }
             .onFailure {
-                viewModel.openPreviewPlayer(item.title, item.mediaUriString)
+                if (item.mediaType != MediaType.PHOTO) {
+                    viewModel.openPreviewPlayer(item.title, item.mediaUriString)
+                } else {
+                    Toast.makeText(this, "No image viewer found", Toast.LENGTH_SHORT).show()
+                }
             }
     }
 
     private fun shareHistoryItem(item: HistoryItem) {
         val uri = Uri.parse(item.mediaUriString)
-        val mime = if (item.mediaType == MediaType.AUDIO) "audio/*" else "video/*"
+        val mime = when (item.mediaType) {
+            MediaType.AUDIO -> "audio/*"
+            MediaType.PHOTO -> "image/*"
+            MediaType.VIDEO -> "video/*"
+        }
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
@@ -381,6 +420,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun FloatingBottomNavBar(
     selectedTab: AppTab,
+    strings: UiStrings,
+    accentColor: Color,
     activeDownloadCount: Int,
     onSelectTab: (AppTab) -> Unit,
     modifier: Modifier = Modifier
@@ -410,16 +451,21 @@ private fun FloatingBottomNavBar(
                     AppTab.DOWNLOADS -> Icons.Rounded.Folder
                     AppTab.TOOLS -> Icons.Rounded.GraphicEq
                 }
+                val baseTitle = when (tab) {
+                    AppTab.HOME -> strings.tabDownload
+                    AppTab.DOWNLOADS -> strings.tabLibrary
+                    AppTab.TOOLS -> strings.tabConverter
+                }
                 val tabLabel = if (tab == AppTab.DOWNLOADS && activeDownloadCount > 0) {
-                    "${tab.title} ($activeDownloadCount)"
+                    "$baseTitle ($activeDownloadCount)"
                 } else {
-                    tab.title
+                    baseTitle
                 }
                 val activeBorder = if (selected) {
                     BorderStroke(
                         1.dp,
                         Brush.horizontalGradient(
-                            listOf(CyanBright.copy(alpha = 0.65f), NeonGreen.copy(alpha = 0.65f))
+                            listOf(CyanBright.copy(alpha = 0.65f), accentColor.copy(alpha = 0.65f))
                         )
                     )
                 } else null
@@ -440,7 +486,7 @@ private fun FloatingBottomNavBar(
                                     Brush.verticalGradient(
                                         listOf(
                                             CyanBright.copy(alpha = 0.24f),
-                                            NeonGreen.copy(alpha = 0.14f)
+                                            accentColor.copy(alpha = 0.14f)
                                         )
                                     )
                                 )
@@ -455,7 +501,7 @@ private fun FloatingBottomNavBar(
                                 Icon(
                                     imageVector = icon,
                                     contentDescription = tabLabel,
-                                    tint = if (selected) NeonGreen else Color(0xFFD1D5DB),
+                                    tint = if (selected) accentColor else Color(0xFFD1D5DB),
                                     modifier = Modifier.size(22.dp)
                                 )
                                 if (tab == AppTab.DOWNLOADS && activeDownloadCount > 0) {
@@ -463,7 +509,7 @@ private fun FloatingBottomNavBar(
                                         modifier = Modifier
                                             .size(14.dp)
                                             .clip(CircleShape)
-                                            .background(NeonGreen),
+                                            .background(accentColor),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -477,7 +523,7 @@ private fun FloatingBottomNavBar(
                             }
                             Text(
                                 text = tabLabel,
-                                color = if (selected) NeonGreen else Color(0xFFE5E7EB),
+                                color = if (selected) accentColor else Color(0xFFE5E7EB),
                                 fontSize = 10.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1

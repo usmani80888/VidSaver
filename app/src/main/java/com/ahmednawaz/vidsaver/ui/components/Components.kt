@@ -81,10 +81,13 @@ import com.ahmednawaz.vidsaver.ui.theme.EmeraldBright
 import com.ahmednawaz.vidsaver.ui.theme.EmeraldPrimary
 import com.ahmednawaz.vidsaver.ui.theme.ErrorBg
 import com.ahmednawaz.vidsaver.ui.theme.ErrorRed
+import com.ahmednawaz.vidsaver.ui.theme.DailymotionBlue
 import com.ahmednawaz.vidsaver.ui.theme.FacebookBlue
 import com.ahmednawaz.vidsaver.ui.theme.InstagramPink
 import com.ahmednawaz.vidsaver.ui.theme.NeonGreen
+import com.ahmednawaz.vidsaver.ui.theme.PinterestRed
 import com.ahmednawaz.vidsaver.ui.theme.PurpleBright
+import com.ahmednawaz.vidsaver.ui.theme.RedditOrange
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceCardHigh
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceDark
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceElevated
@@ -92,8 +95,10 @@ import com.ahmednawaz.vidsaver.ui.theme.TextMuted
 import com.ahmednawaz.vidsaver.ui.theme.TextPrimary
 import com.ahmednawaz.vidsaver.ui.theme.TextSecondary
 import com.ahmednawaz.vidsaver.ui.theme.TikTokCyan
+import com.ahmednawaz.vidsaver.ui.theme.VimeoCyan
 import com.ahmednawaz.vidsaver.ui.theme.VividPurple
 import com.ahmednawaz.vidsaver.ui.theme.WarmOrange
+import com.ahmednawaz.vidsaver.ui.theme.XSlate
 import com.ahmednawaz.vidsaver.ui.theme.YouTubeRed
 
 fun platformColor(platform: Platform): Color = when (platform) {
@@ -101,6 +106,11 @@ fun platformColor(platform: Platform): Color = when (platform) {
     Platform.YOUTUBE -> YouTubeRed
     Platform.INSTAGRAM -> InstagramPink
     Platform.TIKTOK -> TikTokCyan
+    Platform.PINTEREST -> PinterestRed
+    Platform.DAILYMOTION -> DailymotionBlue
+    Platform.VIMEO -> VimeoCyan
+    Platform.X -> XSlate
+    Platform.REDDIT -> RedditOrange
     Platform.OTHER -> ElectricCyan
     Platform.UNKNOWN -> Color(0xFF64748B)
 }
@@ -137,7 +147,11 @@ fun GlassCard(
 }
 
 @Composable
-fun HeroBannerCard(modifier: Modifier = Modifier) {
+fun HeroBannerCard(
+    title: String = "Download Videos\nfrom Social Media",
+    subtitle: String = "Auto Detect • Facebook • YouTube • Instagram • TikTok",
+    modifier: Modifier = Modifier
+) {
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -155,7 +169,7 @@ fun HeroBannerCard(modifier: Modifier = Modifier) {
                 )
             )
     ) {
-        // Subtle translucent cyan-blue curved wave sheen on the right side matching reference
+        // Subtle translucent cyan-blue curved wave sheen on the right side
         Canvas(modifier = Modifier.matchParentSize()) {
             val wave = Path().apply {
                 moveTo(size.width * 0.56f, size.height)
@@ -174,7 +188,6 @@ fun HeroBannerCard(modifier: Modifier = Modifier) {
             )
         }
 
-        // Crisp glowing cyan->purple border matching reference screenshot
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = Color.Transparent,
@@ -192,7 +205,7 @@ fun HeroBannerCard(modifier: Modifier = Modifier) {
                     .padding(horizontal = 20.dp, vertical = 18.dp)
             ) {
                 Text(
-                    text = "Download Videos\nfrom Social Media",
+                    text = title,
                     color = Color.White,
                     fontSize = 23.sp,
                     lineHeight = 29.sp,
@@ -206,11 +219,11 @@ fun HeroBannerCard(modifier: Modifier = Modifier) {
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
-                        text = "Auto Detect From YouTube Facebook Instagram",
+                        text = subtitle,
                         color = Color(0xFFFDE047),
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

@@ -67,9 +67,11 @@ object QueueScheduler {
             val exact = videoOptions.firstOrNull { opt ->
                 val h = opt.heightTarget ?: return@firstOrNull false
                 when (targetHeight) {
-                    1080 -> h in 900..1200
-                    720 -> h in 600..899
-                    480 -> h in 400..599
+                    2160 -> h in 1800..3000
+                    1440 -> h in 1250..1799
+                    1080 -> h in 800..1249
+                    720 -> h in 560..799
+                    480 -> h in 400..559
                     else -> h == targetHeight
                 }
             }

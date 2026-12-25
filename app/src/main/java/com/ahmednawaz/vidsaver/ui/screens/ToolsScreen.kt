@@ -56,8 +56,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmednawaz.vidsaver.BuildConfig
+import com.ahmednawaz.vidsaver.model.AppLanguage
 import com.ahmednawaz.vidsaver.model.DefaultQuality
 import com.ahmednawaz.vidsaver.model.EngineStatus
+import com.ahmednawaz.vidsaver.model.ThemeAccent
 import com.ahmednawaz.vidsaver.ui.VidSaverUiState
 import com.ahmednawaz.vidsaver.ui.components.GlassCard
 import com.ahmednawaz.vidsaver.ui.components.GradientActionButton
@@ -76,17 +78,22 @@ import com.ahmednawaz.vidsaver.ui.theme.SurfaceDark
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceElevated
 import com.ahmednawaz.vidsaver.ui.theme.TextPrimary
 import com.ahmednawaz.vidsaver.ui.theme.TextSecondary
+import com.ahmednawaz.vidsaver.ui.theme.UiStrings
 import com.ahmednawaz.vidsaver.ui.theme.VividPurple
 import com.ahmednawaz.vidsaver.ui.theme.WarmOrange
 
 @Composable
 fun ToolsScreen(
     uiState: VidSaverUiState,
+    strings: UiStrings,
     bottomContentPadding: PaddingValues,
     onPickVideoAndConvert: (Uri, Int, String) -> Unit,
     onSetDefaultQuality: (DefaultQuality) -> Unit,
     onSetWifiOnly: (Boolean) -> Unit,
     onSetMaxParallelDownloads: (Int) -> Unit,
+    onSetThemeAccent: (ThemeAccent) -> Unit,
+    onSetLanguage: (AppLanguage) -> Unit,
+    onOpenGuide: () -> Unit,
     onUpdateEngine: () -> Unit,
     onImportCookies: (Uri) -> Unit,
     onRemoveCookies: () -> Unit,
@@ -443,6 +450,114 @@ fun ToolsScreen(
                             }
                         }
                     }
+
+                    // Theme Accent (dark navy base preserved)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = strings.themeAccentLabel,
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ThemeAccent.entries.forEach { accent ->
+                                val selected = uiState.settings.themeAccent == accent
+                                val swatchColor = Color(accent.primaryHex)
+                                Surface(
+                                    color = if (selected) swatchColor.copy(alpha = 0.20f) else SurfaceCardHigh,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) swatchColor else BorderSubtle
+                                    ),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onSetThemeAccent(accent) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(swatchColor)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = accent.label,
+                                            color = if (selected) swatchColor else TextPrimary,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Language Switch (English / Urdu with safe English fallback + RTL)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = strings.languageLabel,
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AppLanguage.entries.forEach { lang ->
+                                val selected = uiState.settings.language == lang
+                                Surface(
+                                    color = if (selected) EmeraldSoft else SurfaceCardHigh,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) NeonGreen else BorderSubtle
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onSetLanguage(lang) }
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 9.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = lang.nativeLabel,
+                                            color = if (selected) NeonGreen else TextPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // In-App Guide Button
+                    OutlinedButton(
+                        onClick = onOpenGuide,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, CyanBright.copy(alpha = 0.55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CyanBright)
+                    ) {
+                        Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.guideTitle, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -673,6 +788,7 @@ fun ToolsScreen(
                             AboutMetaRow("yt-dlp Engine", engineVer)
                             AboutMetaRow("Video Folder", "Movies/VidSaver")
                             AboutMetaRow("Audio Folder", "Music/VidSaver")
+                            AboutMetaRow("Photo Folder", "Pictures/VidSaver")
                             AboutMetaRow("Last Error", uiState.lastErrorCategory ?: "None")
                         }
                     }

@@ -8,13 +8,11 @@ import org.junit.Test
 class MediaFormatBuilderTest {
 
     @Test
-    fun buildsAllRequestedVideoTiersWhenInfoIsNull() {
+    fun emitsHonestSingleOriginalOptionWhenInfoIsNull() {
         val options = MediaFormatBuilder.buildVideoOptions(null)
-        assertEquals(4, options.size)
-        assertEquals("1080p", options[0].label)
-        assertEquals("720p", options[1].label)
-        assertEquals("480p", options[2].label)
-        assertTrue(options[3].label.contains("320p"))
+        assertEquals(1, options.size)
+        assertEquals("Original Quality", options[0].label)
+        assertEquals("Best MP4", options[0].qualityTag)
     }
 
     @Test

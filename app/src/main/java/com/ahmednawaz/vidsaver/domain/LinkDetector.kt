@@ -15,14 +15,17 @@ object LinkDetector {
         RegexOption.IGNORE_CASE
     )
 
+    private val imageExtRegex = Regex("""\.(?:jpg|jpeg|png|webp)(?:\?.*)?$""", RegexOption.IGNORE_CASE)
+
     private val trackingParams = setOf(
         "igsh", "igshid", "utm_source", "utm_medium", "utm_campaign",
-        "utm_term", "utm_content", "fbclid", "si", "feature", "rdid", "share_url"
+        "utm_term", "utm_content", "fbclid", "si", "feature", "rdid",
+        "share_url", "s", "t", "invite_code", "sfo", "ref_src", "ref_url"
     )
 
     /**
      * Extracts the first valid HTTP/HTTPS URL from shared text.
-     * Facebook, YouTube, and Instagram often prepend captions before the URL.
+     * Social apps often prepend captions before the URL.
      */
     fun extractUrl(rawText: String?): String? {
         if (rawText.isNullOrBlank()) return null
@@ -39,6 +42,7 @@ object LinkDetector {
             .removePrefix("web.")
             .removePrefix("l.")
             .removePrefix("lm.")
+            .removePrefix("old.")
 
         return when {
             host == "facebook.com" ||
@@ -59,8 +63,36 @@ object LinkDetector {
             host == "tiktok.com" ||
                 host.endsWith(".tiktok.com") -> Platform.TIKTOK
 
-            url.startsWith("http://", ignoreCase = true) ||
-                url.startsWith("https://", ignoreCase = true) -> Platform.OTHER
+            host == "pinterest.com" ||
+                host.startsWith("pinterest.") ||
+                host.endsWith(".pinterest.com") ||
+                host == "pin.it" ||
+                host == "pinimg.com" ||
+                host.endsWith(".pinimg.com") -> Platform.PINTEREST
+
+            host == "dailymotion.com" ||
+                host.endsWith(".dailymotion.com") ||
+                host == "dai.ly" -> Platform.DAILYMOTION
+
+            host == "vimeo.com" ||
+                host.endsWith(".vimeo.com") -> Platform.VIMEO
+
+            host == "x.com" ||
+                host.endsWith(".x.com") ||
+                host == "twitter.com" ||
+                host.endsWith(".twitter.com") ||
+                host == "t.co" ||
+                host == "fxtwitter.com" ||
+                host == "vxtwitter.com" -> Platform.X
+
+            host == "reddit.com" ||
+                host.endsWith(".reddit.com") ||
+                host == "redd.it" ||
+                host == "v.redd.it" ||
+                host == "i.redd.it" -> Platform.REDDIT
+
+            url.trim().startsWith("http://", ignoreCase = true) ||
+                url.trim().startsWith("https://", ignoreCase = true) -> Platform.OTHER
 
             else -> Platform.UNKNOWN
         }
@@ -87,11 +119,22 @@ object LinkDetector {
                 }
                 return "https://www.instagram.com/$segment/$code/"
             }
-            // Keep /share/... and /stories/... clean without tracking params
             return stripTrackingParams(trimmed)
         }
 
+        if (platform == Platform.X) {
+            // Normalize fxtwitter/vxtwitter/mobile.twitter to canonical x.com
+            val cleaned = stripTrackingParams(trimmed)
+                .replace(Regex("https?://(?:mobile\\.)?(?:twitter|fxtwitter|vxtwitter)\\.com/", RegexOption.IGNORE_CASE), "https://x.com/")
+            return cleaned
+        }
+
         return stripTrackingParams(trimmed)
+    }
+
+    fun isDirectImageUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        return imageExtRegex.containsMatchIn(url.trim())
     }
 
     fun extractInstagramShortcode(url: String?): String? {
@@ -146,8 +189,17 @@ object LinkDetector {
                 else -> "Instagram Media"
             }
             Platform.TIKTOK -> "TikTok Video"
-            Platform.OTHER -> "Web Video"
-            Platform.UNKNOWN -> "Video Link"
+            Platform.PINTEREST -> if (isDirectImageUrl(url)) "Pinterest Photo" else "Pinterest Pin"
+            Platform.DAILYMOTION -> "Dailymotion Video"
+            Platform.VIMEO -> "Vimeo Video"
+            Platform.X -> if ("/video/" in lower) "X Video" else "X Post"
+            Platform.REDDIT -> when {
+                "i.redd.it" in lower -> "Reddit Photo"
+                "v.redd.it" in lower -> "Reddit Video"
+                else -> "Reddit Post"
+            }
+            Platform.OTHER -> if (isDirectImageUrl(url)) "Web Photo" else "Web Video"
+            Platform.UNKNOWN -> "Media Link"
         }
     }
 
@@ -163,10 +215,7 @@ object LinkDetector {
     }
 
     fun isSupportedSocialPlatform(platform: Platform): Boolean {
-        return platform == Platform.FACEBOOK ||
-            platform == Platform.YOUTUBE ||
-            platform == Platform.INSTAGRAM ||
-            platform == Platform.TIKTOK
+        return platform != Platform.UNKNOWN && platform != Platform.OTHER
     }
 
     fun formatDuration(seconds: Long): String {

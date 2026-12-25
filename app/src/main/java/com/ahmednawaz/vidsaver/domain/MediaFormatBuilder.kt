@@ -8,7 +8,10 @@ import java.util.Locale
 
 object MediaFormatBuilder {
 
+    // Ordered highest -> lowest; 2160p/1440p are ONLY emitted when the source truly contains them.
     private val videoTiers = listOf(
+        VideoTier(2160, "2160p", "4K UHD", "2160p 4K"),
+        VideoTier(1440, "1440p", "2K QHD", "1440p 2K"),
         VideoTier(1080, "1080p", "Full HD", "1080p Full HD"),
         VideoTier(720, "720p", "HD Ready", "720p HD"),
         VideoTier(480, "480p", "Standard", "480p SD"),
@@ -53,7 +56,7 @@ object MediaFormatBuilder {
 
     /**
      * Emits ONLY video qualities actually present in the source media formats.
-     * Falls back to a single "Best Available" option if the extractor does not report dimensions.
+     * 1440p (2K) and 2160p (4K) appear strictly when the source has a stream in that band.
      */
     fun buildVideoOptions(info: VideoInfo?): List<DownloadOption> {
         val formats = info?.formats.orEmpty()
@@ -66,49 +69,76 @@ object MediaFormatBuilder {
             ?.takeIf { it > 0L }
 
         if (videoFormats.isEmpty()) {
-            return videoTiers.map { tier ->
+            // Do not fabricate 4K/2K/1080p tiers when no stream dimensions exist; show honest Best Available.
+            return listOf(
                 DownloadOption(
-                    id = "video_${tier.maxHeight}",
-                    label = tier.label,
-                    subLabel = tier.subLabel,
-                    qualityTag = tier.qualityTag,
+                    id = "video_best_single",
+                    label = "Original Quality",
+                    subLabel = "Source MP4",
+                    qualityTag = "Best MP4",
                     mediaType = MediaType.VIDEO,
                     extension = "mp4",
                     estimatedSizeBytes = null,
-                    formatSelector = buildVideoSelector(tier.maxHeight),
-                    heightTarget = tier.maxHeight,
+                    formatSelector = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+                    heightTarget = null,
                     isAvailableExact = true
                 )
-            }
+            )
         }
 
-        // Only emit tiers that have an actual matching format band in the source media
-        val availableTiers = videoTiers.mapNotNull { tier ->
-            val bandFormats = videoFormats.filter { fmt ->
+        return buildVideoOptionsFromSpecs(
+            specs = videoFormats.map { fmt ->
                 val shortSide = shortDimension(fmt)
-                shortSide > 0 && isInTierBand(shortSide, tier.maxHeight)
-            }
-            if (bandFormats.isEmpty()) return@mapNotNull null
+                val vSize = effectiveSize(fmt, durationSec)
+                FormatSpec(
+                    shortSide = shortSide,
+                    isMp4 = fmt.ext.equals("mp4", true),
+                    tbr = fmt.tbr,
+                    hasAudio = hasAudio(fmt),
+                    estimatedVideoBytes = vSize
+                )
+            },
+            bestAudioSize = bestAudioSize
+        )
+    }
 
-            val bestCandidate = bandFormats
+    data class FormatSpec(
+        val shortSide: Int,
+        val isMp4: Boolean,
+        val tbr: Int,
+        val hasAudio: Boolean,
+        val estimatedVideoBytes: Long?
+    )
+
+    /**
+     * Pure-Kotlin format tier builder (unit-testable without yt-dlp VideoFormat fixtures).
+     */
+    fun buildVideoOptionsFromSpecs(
+        specs: List<FormatSpec>,
+        bestAudioSize: Long?
+    ): List<DownloadOption> {
+        if (specs.isEmpty()) return emptyList()
+
+        val availableTiers = videoTiers.mapNotNull { tier ->
+            val band = specs.filter { it.shortSide > 0 && isInTierBand(it.shortSide, tier.maxHeight) }
+            if (band.isEmpty()) return@mapNotNull null
+
+            val bestCandidate = band
                 .sortedWith(
-                    compareByDescending<VideoFormat> { it.ext.equals("mp4", true) }
-                        .thenByDescending { shortDimension(it) }
+                    compareByDescending<FormatSpec> { it.isMp4 }
+                        .thenByDescending { it.shortSide }
                         .thenByDescending { it.tbr }
                 )
                 .first()
 
-            val estimatedBytes = run {
-                val vSize = effectiveSize(bestCandidate, durationSec)
-                when {
-                    vSize == null -> null
-                    hasAudio(bestCandidate) -> vSize
-                    bestAudioSize != null -> vSize + bestAudioSize
-                    else -> vSize
-                }
+            val estimatedBytes = when {
+                bestCandidate.estimatedVideoBytes == null -> null
+                bestCandidate.hasAudio -> bestCandidate.estimatedVideoBytes
+                bestAudioSize != null -> bestCandidate.estimatedVideoBytes + bestAudioSize
+                else -> bestCandidate.estimatedVideoBytes
             }
 
-            val exactDim = shortDimension(bestCandidate)
+            val exactDim = bestCandidate.shortSide
             val label = if (tier.maxHeight == 360 && exactDim in 144..340) "${exactDim}p" else tier.label
 
             DownloadOption(
@@ -129,12 +159,11 @@ object MediaFormatBuilder {
             return availableTiers
         }
 
-        // Single fallback when formats exist (e.g., Instagram/Facebook single stream) with unusual/unknown dimensions
-        val bestSingle = videoFormats.sortedByDescending { it.tbr }.first()
-        val dim = shortDimension(bestSingle)
+        val bestSingle = specs.sortedByDescending { it.tbr }.first()
+        val dim = bestSingle.shortSide
         val label = if (dim > 0) "${dim}p" else "Original HD"
-        val size = effectiveSize(bestSingle, durationSec)?.let { v ->
-            if (!hasAudio(bestSingle) && bestAudioSize != null) v + bestAudioSize else v
+        val size = bestSingle.estimatedVideoBytes?.let { v ->
+            if (!bestSingle.hasAudio && bestAudioSize != null) v + bestAudioSize else v
         }
         return listOf(
             DownloadOption(
@@ -148,6 +177,40 @@ object MediaFormatBuilder {
                 formatSelector = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
                 heightTarget = dim.takeIf { it > 0 },
                 isAvailableExact = true
+            )
+        )
+    }
+
+    /**
+     * Builds a Photo download option ONLY when the source genuinely contains a standalone image
+     * (never emits a photo download option for a video-only post).
+     */
+    fun buildPhotoOptions(
+        directImageUrl: String?,
+        hasVideoStreams: Boolean,
+        label: String = "Original Photo"
+    ): List<DownloadOption> {
+        if (hasVideoStreams) return emptyList()
+        if (directImageUrl.isNullOrBlank() || !directImageUrl.startsWith("http", ignoreCase = true)) {
+            return emptyList()
+        }
+        val lower = directImageUrl.lowercase()
+        val ext = when {
+            ".png" in lower -> "png"
+            ".webp" in lower -> "webp"
+            else -> "jpg"
+        }
+        return listOf(
+            DownloadOption(
+                id = "photo_original",
+                label = label,
+                subLabel = "${ext.uppercase()} Image",
+                qualityTag = "${ext.uppercase()} Photo",
+                mediaType = MediaType.PHOTO,
+                extension = ext,
+                estimatedSizeBytes = null,
+                formatSelector = "photo",
+                directUrl = directImageUrl
             )
         )
     }
@@ -253,9 +316,11 @@ object MediaFormatBuilder {
         }
     }
 
-    private fun isInTierBand(size: Int, tierMax: Int): Boolean {
+    internal fun isInTierBand(size: Int, tierMax: Int): Boolean {
         return when (tierMax) {
-            1080 -> size in 800..2200
+            2160 -> size in 1800..3000
+            1440 -> size in 1250..1799
+            1080 -> size in 800..1249
             720 -> size in 560..799
             480 -> size in 400..559
             360 -> size in 144..399

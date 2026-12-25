@@ -23,14 +23,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -65,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ahmednawaz.vidsaver.domain.LinkDetector
 import com.ahmednawaz.vidsaver.domain.MediaFormatBuilder
+import com.ahmednawaz.vidsaver.domain.QueueScheduler
 import com.ahmednawaz.vidsaver.model.DownloadOption
 import com.ahmednawaz.vidsaver.model.EngineStatus
 import com.ahmednawaz.vidsaver.model.MediaInfoState
@@ -97,6 +101,7 @@ import com.ahmednawaz.vidsaver.ui.theme.SurfaceElevated
 import com.ahmednawaz.vidsaver.ui.theme.TextMuted
 import com.ahmednawaz.vidsaver.ui.theme.TextPrimary
 import com.ahmednawaz.vidsaver.ui.theme.TextSecondary
+import com.ahmednawaz.vidsaver.ui.theme.UiStrings
 import com.ahmednawaz.vidsaver.ui.theme.VividPurple
 import com.ahmednawaz.vidsaver.ui.theme.WarmOrange
 import com.ahmednawaz.vidsaver.ui.theme.YouTubeRed
@@ -104,19 +109,23 @@ import com.ahmednawaz.vidsaver.ui.theme.YouTubeRed
 @Composable
 fun HomeScreen(
     uiState: VidSaverUiState,
+    strings: UiStrings,
+    accentColor: Color,
     bottomContentPadding: PaddingValues,
     onUrlChange: (String) -> Unit,
+    onCustomFileNameChange: (String) -> Unit,
     onFetchClick: () -> Unit,
     onClearClick: () -> Unit,
     onDownloadOptionClick: (DownloadOption) -> Unit,
     onPreviewVideo: (String, String) -> Unit,
     onOpenConverterTab: () -> Unit,
+    onOpenGuide: () -> Unit,
     onDismissBanner: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
     val activeAccent = if (uiState.detectedPlatform != Platform.UNKNOWN) {
         platformColor(uiState.detectedPlatform)
-    } else ElectricCyan
+    } else accentColor
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -132,14 +141,19 @@ fun HomeScreen(
         item {
             ProHeaderBar(
                 engineStatus = uiState.engineStatus,
-                onBackClick = if (uiState.mediaInfo != null) onClearClick else null
+                accentColor = accentColor,
+                onBackClick = if (uiState.mediaInfo != null) onClearClick else null,
+                onGuideClick = onOpenGuide
             )
         }
 
-        // Hero Banner when no video is currently loaded
+        // Hero Banner when no media is currently loaded
         if (uiState.mediaInfo == null && !uiState.isFetchingInfo) {
             item {
-                HeroBannerCard()
+                HeroBannerCard(
+                    title = strings.heroTitle,
+                    subtitle = strings.heroSubtitle
+                )
             }
         }
 
@@ -147,7 +161,7 @@ fun HomeScreen(
         item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                accentBorder = ElectricCyan,
+                accentBorder = accentColor,
                 secondaryBorder = activeAccent
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -165,7 +179,7 @@ fun HomeScreen(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "Smart Link Detector",
+                                text = strings.smartLinkDetector,
                                 color = TextPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
@@ -184,7 +198,7 @@ fun HomeScreen(
                                 border = BorderStroke(1.dp, BorderBright.copy(alpha = 0.55f))
                             ) {
                                 Text(
-                                    text = "FB • YT • IG",
+                                    text = "FB • YT • IG • TT",
                                     color = CyanBright,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,
@@ -202,7 +216,7 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = {
                             Text(
-                                text = "Paste or Share Link Here...",
+                                text = strings.pastePlaceholder,
                                 fontSize = 12.5.sp,
                                 color = TextMuted,
                                 maxLines = 1,
@@ -233,7 +247,7 @@ fun HomeScreen(
                                 Surface(
                                     color = EmeraldSoft,
                                     shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, NeonGreen.copy(alpha = 0.45f)),
+                                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
                                     modifier = Modifier
                                         .padding(end = 6.dp)
                                         .clip(RoundedCornerShape(10.dp))
@@ -248,14 +262,14 @@ fun HomeScreen(
                                     ) {
                                         Icon(
                                             Icons.Rounded.ContentPaste,
-                                            contentDescription = "Paste",
-                                            tint = NeonGreen,
+                                            contentDescription = strings.pasteButton,
+                                            tint = accentColor,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(Modifier.width(4.dp))
                                         Text(
-                                            text = "Paste",
-                                            color = NeonGreen,
+                                            text = strings.pasteButton,
+                                            color = accentColor,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -268,10 +282,11 @@ fun HomeScreen(
                     Spacer(Modifier.height(12.dp))
 
                     GradientActionButton(
-                        text = if (uiState.isFetchingInfo) "Detecting formats..." else "Detect & Load Video",
+                        text = if (uiState.isFetchingInfo) strings.detectingFormats else strings.detectButton,
                         icon = Icons.Rounded.Search,
                         enabled = uiState.urlInput.isNotBlank(),
                         isLoading = uiState.isFetchingInfo,
+                        colors = listOf(Color(0xFF2563EB), ElectricCyan, accentColor),
                         modifier = Modifier.fillMaxWidth(),
                         onClick = onFetchClick
                     )
@@ -279,7 +294,7 @@ fun HomeScreen(
             }
         }
 
-        // Typed Error Card (NEVER falsely says "Private" for rate-limit / login wall)
+        // Typed Error Card (NEVER falsely says "Private" for rate-limit / login wall / unsupported URL)
         if (uiState.activeError != null) {
             item {
                 ErrorDetailCard(
@@ -298,14 +313,14 @@ fun HomeScreen(
                 Surface(
                     color = EmeraldSoft,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, NeonGreen.copy(alpha = 0.45f)),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.CheckCircle, null, tint = NeonGreen, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.CheckCircle, null, tint = accentColor, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = uiState.infoBanner,
@@ -328,19 +343,28 @@ fun HomeScreen(
             }
 
             uiState.mediaInfo != null -> {
-                val preferredOption = com.ahmednawaz.vidsaver.domain.QueueScheduler.pickPreferredOption(
-                    defaultQuality = uiState.settings.defaultQuality,
-                    videoOptions = uiState.mediaInfo.videoOptions,
-                    audioOptions = uiState.mediaInfo.audioOptions
-                )
+                val info = uiState.mediaInfo
+                val preferredOption = if (info.photoOptions.isNotEmpty() && info.videoOptions.isEmpty()) {
+                    info.photoOptions.first()
+                } else {
+                    QueueScheduler.pickPreferredOption(
+                        defaultQuality = uiState.settings.defaultQuality,
+                        videoOptions = info.videoOptions,
+                        audioOptions = info.audioOptions
+                    )
+                }
+
                 item {
                     VideoPreviewCard(
-                        info = uiState.mediaInfo,
+                        info = info,
+                        customFileName = uiState.customFileNameInput,
+                        onCustomFileNameChange = onCustomFileNameChange,
                         preferredOption = preferredOption,
+                        accentColor = accentColor,
                         onPlayPreview = {
-                            val url = uiState.mediaInfo.previewStreamUrl
+                            val url = info.previewStreamUrl
                             if (!url.isNullOrBlank()) {
-                                onPreviewVideo(uiState.mediaInfo.title, url)
+                                onPreviewVideo(info.title, url)
                             }
                         },
                         onQuickDownload = {
@@ -349,17 +373,34 @@ fun HomeScreen(
                     )
                 }
 
-                item {
-                    DownloadFormatMatrix(
-                        videoOptions = uiState.mediaInfo.videoOptions,
-                        audioOptions = uiState.mediaInfo.audioOptions,
-                        onOptionClick = onDownloadOptionClick
-                    )
+                if (info.photoOptions.isNotEmpty()) {
+                    item {
+                        PhotoDownloadCard(
+                            options = info.photoOptions,
+                            onOptionClick = onDownloadOptionClick
+                        )
+                    }
+                }
+
+                if (info.videoOptions.isNotEmpty() || info.audioOptions.isNotEmpty()) {
+                    item {
+                        DownloadFormatMatrix(
+                            videoOptions = info.videoOptions,
+                            audioOptions = info.audioOptions,
+                            accentColor = accentColor,
+                            onOptionClick = onDownloadOptionClick
+                        )
+                    }
                 }
             }
 
             else -> {
-                item { ShareSheetFlowCard() }
+                item {
+                    ShareSheetFlowCard(
+                        strings = strings,
+                        accentColor = accentColor
+                    )
+                }
             }
         }
     }
@@ -368,7 +409,9 @@ fun HomeScreen(
 @Composable
 private fun ProHeaderBar(
     engineStatus: EngineStatus,
-    onBackClick: (() -> Unit)?
+    accentColor: Color,
+    onBackClick: (() -> Unit)?,
+    onGuideClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -398,7 +441,7 @@ private fun ProHeaderBar(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Brush.linearGradient(listOf(CyanBright, NeonGreen))),
+                        .background(Brush.linearGradient(listOf(CyanBright, accentColor))),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -413,18 +456,8 @@ private fun ProHeaderBar(
 
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Vid",
-                        color = TextPrimary,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = "Saver",
-                        color = CyanBright,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                    Text(text = "Vid", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(text = "Saver", color = CyanBright, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.width(6.dp))
                     Surface(
                         color = PurpleBright.copy(alpha = 0.22f),
@@ -440,39 +473,56 @@ private fun ProHeaderBar(
                     }
                 }
                 Text(
-                    text = "Facebook • YouTube • Instagram",
+                    text = "FB • YT • IG • TikTok",
                     color = TextSecondary,
                     fontSize = 11.sp
                 )
             }
         }
 
-        val (statusText, statusColor) = when (engineStatus) {
-            is EngineStatus.Initializing -> "Loading" to AudioAmber
-            is EngineStatus.Ready -> "Ready" to NeonGreen
-            else -> "Offline" to ErrorRed
-        }
-        Surface(
-            color = statusColor.copy(alpha = 0.14f),
-            shape = RoundedCornerShape(999.dp),
-            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.48f))
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconButton(
+                onClick = onGuideClick,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(SurfaceElevated)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(statusColor, CircleShape)
+                Icon(
+                    Icons.AutoMirrored.Rounded.HelpOutline,
+                    contentDescription = "How to Download",
+                    tint = CyanBright,
+                    modifier = Modifier.size(18.dp)
                 )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = statusText,
-                    color = statusColor,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
+            }
+
+            val (statusText, statusColor) = when (engineStatus) {
+                is EngineStatus.Initializing -> "Loading" to AudioAmber
+                is EngineStatus.Ready -> "Ready" to accentColor
+                else -> "Offline" to ErrorRed
+            }
+            Surface(
+                color = statusColor.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.48f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .background(statusColor, CircleShape)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = statusText,
+                        color = statusColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }
@@ -481,13 +531,17 @@ private fun ProHeaderBar(
 @Composable
 private fun VideoPreviewCard(
     info: MediaInfoState,
+    customFileName: String,
+    onCustomFileNameChange: (String) -> Unit,
     preferredOption: DownloadOption?,
+    accentColor: Color,
     onPlayPreview: () -> Unit,
     onQuickDownload: () -> Unit
 ) {
     val accent = platformColor(info.platform)
     val viewsFormatted = LinkDetector.formatCount(info.viewCount)
     val likesFormatted = LinkDetector.formatCount(info.likeCount)
+    val isPhotoOnly = info.photoOptions.isNotEmpty() && info.videoOptions.isEmpty()
 
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
@@ -603,7 +657,6 @@ private fun VideoPreviewCard(
                     )
                 }
 
-                // Uploader + resolution + real views/likes metadata
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -638,10 +691,7 @@ private fun VideoPreviewCard(
                             MetaChip(Icons.Rounded.FavoriteBorder, "$likesFormatted likes", InstagramPink)
                         }
                         if (info.uploadDate != null) {
-                            Surface(
-                                color = SurfaceElevated,
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
+                            Surface(color = SurfaceElevated, shape = RoundedCornerShape(8.dp)) {
                                 Text(
                                     text = info.uploadDate,
                                     color = TextSecondary,
@@ -653,8 +703,38 @@ private fun VideoPreviewCard(
                     }
                 }
 
-                if (preferredOption != null) {
-                    val btnLabel = if (preferredOption.mediaType == com.ahmednawaz.vidsaver.model.MediaType.AUDIO) {
+                // Optional Rename Before Download
+                OutlinedTextField(
+                    value = customFileName,
+                    onValueChange = onCustomFileNameChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    label = {
+                        Text("Save As (Optional Rename)", fontSize = 10.5.sp, color = TextSecondary)
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Edit, null, tint = CyanBright, modifier = Modifier.size(16.dp))
+                    },
+                    trailingIcon = {
+                        if (customFileName.isNotEmpty()) {
+                            IconButton(onClick = { onCustomFileNameChange("") }) {
+                                Icon(Icons.Rounded.Close, "Reset name", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = CyanBright,
+                        unfocusedBorderColor = BorderSubtle,
+                        focusedContainerColor = Color(0xFF070E21),
+                        unfocusedContainerColor = Color(0xFF070E21),
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    )
+                )
+
+                if (preferredOption != null && !isPhotoOnly) {
+                    val btnLabel = if (preferredOption.mediaType == MediaType.AUDIO) {
                         "Download Audio (${preferredOption.label})"
                     } else {
                         "Download Video (${preferredOption.label})"
@@ -662,12 +742,45 @@ private fun VideoPreviewCard(
                     GradientActionButton(
                         text = btnLabel,
                         icon = Icons.Rounded.Download,
-                        colors = listOf(Color(0xFF2563EB), ElectricCyan, NeonGreen),
+                        colors = listOf(Color(0xFF2563EB), ElectricCyan, accentColor),
                         modifier = Modifier.fillMaxWidth(),
                         height = 46.dp,
                         onClick = onQuickDownload
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoDownloadCard(
+    options: List<DownloadOption>,
+    onOptionClick: (DownloadOption) -> Unit
+) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 20.dp,
+        accentBorder = CyanBright,
+        secondaryBorder = PurpleBright
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Image, null, tint = CyanBright, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(7.dp))
+                Text("Photo Available", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text("Pictures/VidSaver", color = TextSecondary, fontSize = 10.sp)
+            }
+            options.forEach { opt ->
+                GradientActionButton(
+                    text = "Download Photo (${opt.extension.uppercase()})",
+                    icon = Icons.Rounded.Download,
+                    colors = listOf(Color(0xFF0284C7), CyanBright, NeonGreen),
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 46.dp,
+                    onClick = { onOptionClick(opt) }
+                )
             }
         }
     }
@@ -699,6 +812,7 @@ private fun MetaChip(
 private fun DownloadFormatMatrix(
     videoOptions: List<DownloadOption>,
     audioOptions: List<DownloadOption>,
+    accentColor: Color,
     onOptionClick: (DownloadOption) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -714,7 +828,7 @@ private fun DownloadFormatMatrix(
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
-                text = "Available qualities only",
+                text = "Real source qualities only",
                 color = TextSecondary,
                 fontSize = 11.sp
             )
@@ -729,7 +843,7 @@ private fun DownloadFormatMatrix(
             GlassCard(
                 modifier = Modifier.weight(1f),
                 cornerRadius = 20.dp,
-                accentBorder = NeonGreen,
+                accentBorder = accentColor,
                 secondaryBorder = ElectricCyan
             ) {
                 Column {
@@ -738,17 +852,17 @@ private fun DownloadFormatMatrix(
                             .fillMaxWidth()
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(NeonGreen.copy(alpha = 0.22f), ElectricCyan.copy(alpha = 0.10f))
+                                    listOf(accentColor.copy(alpha = 0.22f), ElectricCyan.copy(alpha = 0.10f))
                                 )
                             )
                             .padding(horizontal = 11.dp, vertical = 10.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Videocam, null, tint = NeonGreen, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Videocam, null, tint = accentColor, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Column {
                                 Text("Video Quality", color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                Text("MP4 Format", color = NeonGreen, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                Text("MP4 Format", color = accentColor, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -762,9 +876,11 @@ private fun DownloadFormatMatrix(
                                 option = option,
                                 accent = EmeraldPrimary,
                                 badgeLabel = when {
-                                    (option.heightTarget ?: 0) >= 1080 -> "FHD"
-                                    (option.heightTarget ?: 0) >= 720 -> "HD"
-                                    (option.heightTarget ?: 0) >= 480 -> "SD"
+                                    (option.heightTarget ?: 0) >= 1800 -> "4K"
+                                    (option.heightTarget ?: 0) >= 1250 -> "2K"
+                                    (option.heightTarget ?: 0) >= 800 -> "FHD"
+                                    (option.heightTarget ?: 0) >= 560 -> "HD"
+                                    (option.heightTarget ?: 0) >= 400 -> "SD"
                                     else -> "LQ"
                                 },
                                 onClick = { onOptionClick(option) }
@@ -832,7 +948,7 @@ private fun DownloadFormatMatrix(
                                 Icon(Icons.Rounded.AutoAwesome, null, tint = AudioGold, modifier = Modifier.size(13.dp))
                                 Spacer(Modifier.width(5.dp))
                                 Text(
-                                    text = "Extract clean audio directly from YT, FB & IG",
+                                    text = "Extract clean audio directly via bundled FFmpeg",
                                     color = Color(0xFFFDE68A),
                                     fontSize = 10.sp,
                                     lineHeight = 14.sp
@@ -880,10 +996,7 @@ private fun FormatOptionTile(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.width(4.dp))
-                    Surface(
-                        color = accent.copy(alpha = 0.18f),
-                        shape = RoundedCornerShape(5.dp)
-                    ) {
+                    Surface(color = accent.copy(alpha = 0.18f), shape = RoundedCornerShape(5.dp)) {
                         Text(
                             text = badgeLabel,
                             color = accent,
@@ -922,7 +1035,12 @@ private fun FormatOptionTile(
 }
 
 @Composable
-private fun ShareSheetFlowCard() {
+private fun ShareSheetFlowCard(
+    strings: UiStrings,
+    accentColor: Color
+) {
+    val verifiedExtras = Platform.verifiedExtraPlatforms
+
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         accentBorder = ElectricCyan,
@@ -941,20 +1059,20 @@ private fun ShareSheetFlowCard() {
                     Icon(Icons.Rounded.Bolt, null, tint = Color(0xFFFACC15), modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(5.dp))
                     Text(
-                        text = "1-Tap Share Sheet Flow",
+                        text = strings.shareFlowTitle,
                         color = TextPrimary,
-                        fontSize = 15.5.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
                 Surface(
                     color = Color(0xFF0A2E38),
                     shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, NeonGreen.copy(alpha = 0.50f))
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.50f))
                 ) {
                     Text(
                         text = "Auto-Detect",
-                        color = NeonGreen,
+                        color = accentColor,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -962,87 +1080,65 @@ private fun ShareSheetFlowCard() {
                 }
             }
 
+            // Primary Verified Platform Row: VidSaver + Facebook, YouTube, Instagram, TikTok
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                ShareAppIconTile(label = "WhatsApp", highlighted = false) {
+                ShareAppIconTile(label = "VidSaver", highlighted = true, accentColor = accentColor) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(listOf(Color(0xFF4ADE80), Color(0xFF16A34A)))
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Canvas(modifier = Modifier.size(28.dp)) {
-                            val w = size.width
-                            val h = size.height
-                            // White speech bubble outline
-                            drawCircle(
-                                color = Color.White,
-                                radius = w * 0.42f,
-                                center = Offset(w * 0.52f, h * 0.46f),
-                                style = Stroke(width = w * 0.11f)
-                            )
-                            val tail = Path().apply {
-                                moveTo(w * 0.22f, h * 0.68f)
-                                lineTo(w * 0.10f, h * 0.90f)
-                                lineTo(w * 0.36f, h * 0.80f)
-                                close()
-                            }
-                            drawPath(tail, color = Color.White)
-                            // Phone handset arc inside bubble
-                            drawArc(
-                                color = Color.White,
-                                startAngle = 25f,
-                                sweepAngle = 140f,
-                                useCenter = false,
-                                topLeft = Offset(w * 0.32f, h * 0.28f),
-                                size = Size(w * 0.38f, h * 0.34f),
-                                style = Stroke(width = w * 0.11f, cap = StrokeCap.Round)
-                            )
-                        }
-                    }
-                }
-
-                ShareAppIconTile(label = "VidSaver", highlighted = true) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.linearGradient(listOf(CyanBright, NeonGreen))
-                            ),
+                            .background(Brush.linearGradient(listOf(CyanBright, accentColor))),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Download,
                             contentDescription = null,
                             tint = Color(0xFF042228),
-                            modifier = Modifier.size(27.dp)
+                            modifier = Modifier.size(25.dp)
                         )
                     }
                 }
 
-                ShareAppIconTile(label = "Facebook", highlighted = false) {
+                ShareAppIconTile(label = "Facebook", highlighted = false, accentColor = accentColor) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(listOf(Color(0xFF3B82F6), FacebookBlue))
-                            ),
+                            .background(Brush.verticalGradient(listOf(Color(0xFF3B82F6), FacebookBlue))),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "f",
-                            color = Color.White,
-                            fontSize = 27.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        Text(text = "f", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
 
-                ShareAppIconTile(label = "Instagram", highlighted = false) {
+                ShareAppIconTile(label = "YouTube", highlighted = false, accentColor = accentColor) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Brush.verticalGradient(listOf(Color(0xFFEF4444), YouTubeRed))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            color = Color.White,
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier
+                                .width(28.dp)
+                                .height(20.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = YouTubeRed,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                ShareAppIconTile(label = "Instagram", highlighted = false, accentColor = accentColor) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1060,7 +1156,7 @@ private fun ShareSheetFlowCard() {
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Canvas(modifier = Modifier.size(27.dp)) {
+                        Canvas(modifier = Modifier.size(25.dp)) {
                             val w = size.width
                             val h = size.height
                             drawRoundRect(
@@ -1085,54 +1181,84 @@ private fun ShareSheetFlowCard() {
                     }
                 }
 
-                ShareAppIconTile(label = "YouTube", highlighted = false) {
+                ShareAppIconTile(label = "TikTok", highlighted = false, accentColor = accentColor) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(listOf(Color(0xFFEF4444), YouTubeRed))
-                            ),
+                            .background(Color(0xFF0A0F1D)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Surface(
-                            color = Color.White,
-                            shape = RoundedCornerShape(7.dp),
-                            modifier = Modifier
-                                .width(31.dp)
-                                .height(22.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = null,
-                                    tint = YouTubeRed,
-                                    modifier = Modifier.size(16.dp)
+                        Canvas(modifier = Modifier.size(26.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            val drawNote = { color: Color, dx: Float, dy: Float ->
+                                drawCircle(
+                                    color = color,
+                                    radius = w * 0.19f,
+                                    center = Offset(w * 0.36f + dx, h * 0.72f + dy),
+                                    style = Stroke(width = w * 0.13f)
+                                )
+                                drawLine(
+                                    color = color,
+                                    start = Offset(w * 0.52f + dx, h * 0.70f + dy),
+                                    end = Offset(w * 0.52f + dx, h * 0.16f + dy),
+                                    strokeWidth = w * 0.13f,
+                                    cap = StrokeCap.Round
+                                )
+                                drawArc(
+                                    color = color,
+                                    startAngle = 90f,
+                                    sweepAngle = 95f,
+                                    useCenter = false,
+                                    topLeft = Offset(w * 0.50f + dx, h * 0.02f + dy),
+                                    size = Size(w * 0.42f, h * 0.34f),
+                                    style = Stroke(width = w * 0.12f, cap = StrokeCap.Round)
                                 )
                             }
+                            drawNote(Color(0xFF25F4EE), -w * 0.05f, -h * 0.03f)
+                            drawNote(Color(0xFFFE2C55), w * 0.05f, h * 0.03f)
+                            drawNote(Color.White, 0f, 0f)
+                        }
+                    }
+                }
+            }
+
+            // Extra live-verified platforms ONLY (Vimeo & Reddit stay hidden until anonymous access succeeds)
+            if (verifiedExtras.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Also verified:",
+                        color = TextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    verifiedExtras.forEach { platform ->
+                        val color = platformColor(platform)
+                        Surface(
+                            color = color.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, color.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = platform.displayName,
+                                color = if (platform == Platform.X) TextPrimary else color,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
                         }
                     }
                 }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                StepGuideRow(
-                    num = "1",
-                    text = "Tap Share on any Facebook, YouTube, or Instagram video",
-                    accent = Color(0xFF2563EB),
-                    numTextColor = Color.White
-                )
-                StepGuideRow(
-                    num = "2",
-                    text = "Pick VidSaver right next to WhatsApp in the Share Sheet",
-                    accent = Color(0xFF10B981),
-                    numTextColor = Color.White
-                )
-                StepGuideRow(
-                    num = "3",
-                    text = "App auto-detects the link format & shows MP4 + MP3",
-                    accent = Color(0xFFF97316),
-                    numTextColor = Color.White
-                )
+                StepGuideRow("1", strings.step1, Color(0xFF2563EB))
+                StepGuideRow("2", strings.step2, Color(0xFF10B981))
+                StepGuideRow("3", strings.step3, Color(0xFFF97316))
             }
         }
     }
@@ -1142,15 +1268,16 @@ private fun ShareSheetFlowCard() {
 private fun ShareAppIconTile(
     label: String,
     highlighted: Boolean,
+    accentColor: Color,
     content: @Composable () -> Unit
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
-            modifier = Modifier.size(50.dp),
+            modifier = Modifier.size(48.dp),
             shape = RoundedCornerShape(14.dp),
             color = Color.Transparent,
             border = if (highlighted) {
-                BorderStroke(1.6.dp, Color(0xFF99F6E4))
+                BorderStroke(1.6.dp, accentColor)
             } else {
                 BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
             },
@@ -1161,7 +1288,7 @@ private fun ShareAppIconTile(
         Spacer(Modifier.height(6.dp))
         Text(
             text = label,
-            color = if (highlighted) NeonGreen else TextPrimary.copy(alpha = 0.88f),
+            color = if (highlighted) accentColor else TextPrimary.copy(alpha = 0.88f),
             fontSize = 10.sp,
             fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
             textAlign = TextAlign.Center
@@ -1173,8 +1300,7 @@ private fun ShareAppIconTile(
 private fun StepGuideRow(
     num: String,
     text: String,
-    accent: Color,
-    numTextColor: Color = Color.White
+    accent: Color
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1193,12 +1319,7 @@ private fun StepGuideRow(
                     .background(accent),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = num,
-                    color = numTextColor,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
+                Text(text = num, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
             }
             Spacer(Modifier.width(10.dp))
             Text(

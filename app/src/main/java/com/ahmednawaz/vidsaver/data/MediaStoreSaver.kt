@@ -29,30 +29,35 @@ object MediaStoreSaver {
         extension: String,
         mediaType: MediaType
     ): SavedMedia {
-        val safeBase = sanitizeFilename(displayTitle).ifBlank { "VidSaver_${System.currentTimeMillis()}" }
+        val safeBase = sanitizeCustomBaseName(displayTitle, fallback = "VidSaver_${System.currentTimeMillis()}")
         val cleanExt = extension.lowercase().trimStart('.')
-        val fileName = "$safeBase.$cleanExt"
         val mimeType = when (cleanExt) {
             "mp3" -> "audio/mpeg"
             "m4a" -> "audio/mp4"
             "aac" -> "audio/aac"
             "opus" -> "audio/opus"
             "wav" -> "audio/wav"
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
             "webm" -> if (mediaType == MediaType.AUDIO) "audio/webm" else "video/webm"
-            else -> "video/mp4"
+            else -> if (mediaType == MediaType.PHOTO) "image/jpeg" else "video/mp4"
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val collection = if (mediaType == MediaType.AUDIO) {
-                MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            } else {
-                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val collection = when (mediaType) {
+                MediaType.AUDIO -> MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                MediaType.PHOTO -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                MediaType.VIDEO -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
             }
-            val relativeDir = if (mediaType == MediaType.AUDIO) {
-                "${Environment.DIRECTORY_MUSIC}/$FOLDER_NAME"
-            } else {
-                "${Environment.DIRECTORY_MOVIES}/$FOLDER_NAME"
+            val relativeDir = when (mediaType) {
+                MediaType.AUDIO -> "${Environment.DIRECTORY_MUSIC}/$FOLDER_NAME"
+                MediaType.PHOTO -> "${Environment.DIRECTORY_PICTURES}/$FOLDER_NAME"
+                MediaType.VIDEO -> "${Environment.DIRECTORY_MOVIES}/$FOLDER_NAME"
             }
+
+            val existingNames = queryExistingNames(context, collection, relativeDir)
+            val fileName = resolveCollisionName(safeBase, cleanExt, existingNames)
 
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
@@ -87,16 +92,15 @@ object MediaStoreSaver {
                 throw e
             }
         } else {
-            val baseDir = if (mediaType == MediaType.AUDIO) {
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
-            } else {
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+            val baseDir = when (mediaType) {
+                MediaType.AUDIO -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
+                MediaType.PHOTO -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+                MediaType.VIDEO -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
             }
             val targetDir = File(baseDir, FOLDER_NAME).apply { mkdirs() }
-            var targetFile = File(targetDir, fileName)
-            if (targetFile.exists()) {
-                targetFile = File(targetDir, "${safeBase}_${System.currentTimeMillis()}.$cleanExt")
-            }
+            val existingNames = targetDir.list()?.toSet().orEmpty()
+            val fileName = resolveCollisionName(safeBase, cleanExt, existingNames)
+            val targetFile = File(targetDir, fileName)
 
             FileInputStream(sourceFile).use { input ->
                 FileOutputStream(targetFile).use { out ->
@@ -119,11 +123,65 @@ object MediaStoreSaver {
         }
     }
 
+    private fun queryExistingNames(context: Context, collection: Uri, relativeDir: String): Set<String> {
+        return runCatching {
+            val names = mutableSetOf<String>()
+            context.contentResolver.query(
+                collection,
+                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+                arrayOf("$relativeDir%"),
+                null
+            )?.use { cursor ->
+                val idx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                if (idx >= 0) {
+                    while (cursor.moveToNext()) {
+                        cursor.getString(idx)?.let { names.add(it) }
+                    }
+                }
+            }
+            names
+        }.getOrDefault(emptySet())
+    }
+
     fun sanitizeFilename(name: String): String {
         val cleaned = name
             .replace(Regex("""[\\/:*?"<>|\n\r\t]+"""), " ")
             .replace(Regex("""\s+"""), " ")
             .trim()
+            .trim('.')
         return if (cleaned.length > 80) cleaned.substring(0, 80).trim() else cleaned
+    }
+
+    /**
+     * Sanitizes a user-supplied custom base filename (stripping any extension suffix accidentally typed
+     * if it matches, illegal filesystem characters, leading/trailing dots, and capping length at 80 chars).
+     */
+    fun sanitizeCustomBaseName(rawName: String?, fallback: String): String {
+        val sanitized = sanitizeFilename(rawName.orEmpty())
+            .replace(Regex("""\.(?:mp4|mkv|webm|mp3|m4a|jpg|jpeg|png|webp)$""", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .trim('.')
+        return sanitized.ifBlank { sanitizeFilename(fallback).ifBlank { "VidSaver_Media" } }
+    }
+
+    /**
+     * Resolves filename collisions cleanly: "reel.mp4" -> "reel (1).mp4" -> "reel (2).mp4".
+     */
+    fun resolveCollisionName(baseName: String, extension: String, existingNames: Set<String>): String {
+        val cleanBase = sanitizeCustomBaseName(baseName, "VidSaver_Media")
+        val cleanExt = extension.lowercase().trimStart('.')
+        val lowerExisting = existingNames.map { it.lowercase() }.toSet()
+
+        val candidate0 = "$cleanBase.$cleanExt"
+        if (candidate0.lowercase() !in lowerExisting) return candidate0
+
+        var index = 1
+        while (index < 10_000) {
+            val next = "$cleanBase ($index).$cleanExt"
+            if (next.lowercase() !in lowerExisting) return next
+            index++
+        }
+        return "${cleanBase}_${System.currentTimeMillis()}.$cleanExt"
     }
 }

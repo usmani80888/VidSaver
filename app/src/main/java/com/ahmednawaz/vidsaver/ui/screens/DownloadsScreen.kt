@@ -490,6 +490,14 @@ private fun StorageSummaryCard(summary: StorageSummary) {
                     color = AudioGold,
                     modifier = Modifier.weight(1f)
                 )
+                if (summary.photoCount > 0) {
+                    StorageMiniPill(
+                        label = "Photos (${summary.photoCount})",
+                        value = MediaFormatBuilder.formatBytes(summary.photoBytes),
+                        color = PurpleBright,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 StorageMiniPill(
                     label = "Free Space",
                     value = summary.deviceFreeBytes?.let { MediaFormatBuilder.formatBytes(it) } ?: "—",
@@ -589,7 +597,12 @@ private fun LibraryItemCard(
     onDelete: () -> Unit
 ) {
     val isAudio = item.mediaType == MediaType.AUDIO
-    val accent = if (isAudio) WarmOrange else NeonGreen
+    val isPhoto = item.mediaType == MediaType.PHOTO
+    val accent = when {
+        isAudio -> WarmOrange
+        isPhoto -> CyanBright
+        else -> NeonGreen
+    }
     val dateText = LinkDetector.formatDate(item.timestampMillis)
 
     GlassCard(
@@ -604,7 +617,13 @@ private fun LibraryItemCard(
                         .width(88.dp)
                         .height(60.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isAudio) AudioAmberSoft else EmeraldSoft),
+                        .background(
+                            when {
+                                isAudio -> AudioAmberSoft
+                                isPhoto -> CyanSoft
+                                else -> EmeraldSoft
+                            }
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     if (!item.thumbnailUrl.isNullOrBlank()) {
@@ -616,7 +635,11 @@ private fun LibraryItemCard(
                         )
                     } else {
                         Icon(
-                            imageVector = if (isAudio) Icons.Rounded.AudioFile else Icons.Rounded.Videocam,
+                            imageVector = when {
+                                isAudio -> Icons.Rounded.AudioFile
+                                isPhoto -> Icons.Rounded.FolderOpen
+                                else -> Icons.Rounded.Videocam
+                            },
                             contentDescription = null,
                             tint = accent,
                             modifier = Modifier.size(28.dp)
@@ -707,12 +730,12 @@ private fun LibraryItemCard(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, null, tint = NeonGreen, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Rounded.PlayArrow, null, tint = accent, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(3.dp))
-                    Text("Play", color = NeonGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(if (isPhoto) "View" else "Play", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
 
-                if (!isAudio) {
+                if (!isAudio && !isPhoto) {
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))

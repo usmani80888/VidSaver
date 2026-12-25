@@ -29,6 +29,9 @@ object DuplicateDetector {
     fun normalizeQualityKey(mediaType: MediaType, qualityTag: String, extension: String = ""): String {
         val tag = qualityTag.trim().lowercase()
         val ext = extension.trim().lowercase()
+        if (mediaType == MediaType.PHOTO) {
+            return ext.ifBlank { "photo" }
+        }
         if (mediaType == MediaType.AUDIO) {
             return when {
                 "320" in tag -> "mp3_320"
