@@ -27,6 +27,100 @@ object YtDlpEngineManager {
     const val BACKUP_FILE_NAME = "yt-dlp.bak"
     const val MIN_VALID_BINARY_BYTES = 1024L
 
+    enum class EngineStage {
+        NONE,
+        CLEANUP,
+        EXTRACT,
+        INIT,
+        VERSION_CHECK,
+        METADATA_CHECK,
+        UPDATE,
+        READY
+    }
+
+    private val engineErrorIndicators = listOf(
+        "enoent",
+        "no such file",
+        "source file doesn't exist",
+        "not initialized",
+        "failed to initialize",
+        "permission denied",
+        "exec format error",
+        "zipexception",
+        "bad zipfile",
+        "syntaxerror",
+        "modulenotfounderror",
+        "importerror",
+        "libpython",
+        "libffmpeg",
+        "cannot locate symbol"
+    )
+
+    /**
+     * Returns true when an error message indicates a broken local engine/runtime rather than
+     * a network outage or platform access restriction (403/429/private/login).
+     */
+    fun isLocalEngineFailure(raw: String?): Boolean {
+        if (raw.isNullOrBlank()) return false
+        val lower = raw.lowercase()
+        return engineErrorIndicators.any { lower.contains(it) }
+    }
+
+    /**
+     * Performs a safe emergency wipe of ONLY the app-private `youtubedl-android` engine root
+     * and staging directory. Any stray cookie file found inside `engineRootDir` is backed up
+     * to [authDir] first. Never touches downloads, Library history, settings, or [authDir].
+     */
+    fun emergencyResetEngineDir(
+        engineRootDir: File,
+        stagingDir: File?,
+        authDir: File?
+    ): List<String> {
+        val actions = mutableListOf<String>()
+
+        // Safety check: rescue any stray cookie file that might somehow exist under engineRootDir
+        if (engineRootDir.exists() && authDir != null) {
+            runCatching {
+                engineRootDir.walkTopDown().forEach { f ->
+                    if (f.isFile && f.name.contains("cookie", ignoreCase = true)) {
+                        if (!authDir.exists()) authDir.mkdirs()
+                        val rescued = File(authDir, f.name)
+                        if (!rescued.exists() || rescued.length() == 0L) {
+                            f.copyTo(rescued, overwrite = true)
+                            actions += "rescued_cookie:${f.name}"
+                        }
+                    }
+                }
+            }
+        }
+
+        if (stagingDir != null && stagingDir.exists()) {
+            if (runCatching { stagingDir.deleteRecursively() }.getOrDefault(false)) {
+                actions += "cleared_staging"
+            }
+        }
+
+        if (engineRootDir.exists()) {
+            val deleted = runCatching { engineRootDir.deleteRecursively() }.getOrDefault(false)
+            if (deleted) {
+                actions += "reset_engine_root"
+            } else {
+                // Quarantine fallback if OS refuses recursive delete of a locked file
+                val quarantine = File(
+                    engineRootDir.parentFile,
+                    "youtubedl-android.broken-${System.currentTimeMillis()}"
+                )
+                if (runCatching { engineRootDir.renameTo(quarantine) }.getOrDefault(false)) {
+                    actions += "quarantined_engine_root"
+                } else {
+                    actions += "partial_reset_failed"
+                }
+            }
+        }
+
+        return actions
+    }
+
     private val knownStaleNames = setOf(
         "yt-dlp.upgrading",
         "yt-dlp.tmp",

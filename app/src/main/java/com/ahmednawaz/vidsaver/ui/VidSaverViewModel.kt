@@ -66,7 +66,9 @@ data class VidSaverUiState(
     val resumePositions: Map<String, Long> = emptyMap(),
     val deviceFreeBytes: Long? = null,
     val settings: DownloadSettings = DownloadSettings(),
+    val isOnline: Boolean = true,
     val isOnWifi: Boolean = true,
+    val scrollToEngineSeq: Long = 0L,
     val lastErrorCategory: String? = null,
     val pendingDuplicate: DuplicatePrompt? = null,
     val quickDownloadedKeys: Set<String> = emptySet(),
@@ -119,6 +121,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                 resumePositions = progressStore.positions.value,
                 deviceFreeBytes = readDeviceFreeBytes(),
                 settings = settingsStore.settings.value,
+                isOnline = networkMonitor.isOnline.value,
                 isOnWifi = networkMonitor.isOnWifi.value,
                 lastErrorCategory = downloadManager.lastErrorCategory.value,
                 hasAuthorizedCookies = repository.hasAuthorizedCookies(),
@@ -157,6 +160,11 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             settingsStore.settings.collect { settings ->
                 _uiState.update { it.copy(settings = settings) }
+            }
+        }
+        viewModelScope.launch {
+            networkMonitor.isOnline.collect { online ->
+                _uiState.update { it.copy(isOnline = online) }
             }
         }
         viewModelScope.launch {
@@ -207,6 +215,15 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 selectedTab = tab,
                 deviceFreeBytes = if (tab == AppTab.DOWNLOADS) readDeviceFreeBytes() else it.deviceFreeBytes
+            )
+        }
+    }
+
+    fun navigateToEngineRepair() {
+        _uiState.update {
+            it.copy(
+                selectedTab = AppTab.TOOLS,
+                scrollToEngineSeq = it.scrollToEngineSeq + 1L
             )
         }
     }
@@ -487,6 +504,11 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     fun buildDiagnosticsReport(): String {
         val state = _uiState.value
         val engineVer = state.engineStatus.version
+        val netLabel = when {
+            !state.isOnline -> "Offline"
+            state.isOnWifi -> "Online (Wi-Fi)"
+            else -> "Online (Mobile)"
+        }
         return EngineDiagnostics.buildDiagnosticsReport(
             appVersion = BuildConfig.VERSION_NAME,
             versionCode = BuildConfig.VERSION_CODE,
@@ -500,7 +522,11 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
             activeCount = state.tasks.count { it.status.isInDownloadingSection },
             completedCount = state.history.size,
             hasAuthorizedCookies = state.hasAuthorizedCookies,
-            lastEngineErrorDetail = repository.lastEngineErrorDetail
+            lastEngineErrorDetail = repository.lastEngineErrorDetail,
+            engineState = state.engineStatus.state.name,
+            lastEngineStage = repository.lastEngineStage.name,
+            networkStatus = netLabel,
+            enginePathsSummary = repository.buildEnginePathsSummary()
         )
     }
 
@@ -711,13 +737,21 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     fun repairYtDlpEngine() {
         val current = _uiState.value.engineStatus
         if (current.isBusy) return
+        val online = _uiState.value.isOnline
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     engineStatus = com.ahmednawaz.vidsaver.domain.YtDlpEngineManager.StateReducer.onStartRepair(current)
                 )
             }
-            val nextStatus = repository.repairEngine()
+            val nextStatus = repository.repairEngine(
+                isOnline = online,
+                onQuiesceActiveWork = {
+                    fetchJob?.cancel()
+                    batchJob?.cancel()
+                    downloadManager.pauseAllActiveForEngineRepair()
+                }
+            )
             if (nextStatus.needsRepair) {
                 downloadManager.recordErrorCategory("ENGINE_REPAIR_REQUIRED")
             }

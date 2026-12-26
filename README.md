@@ -1,4 +1,4 @@
-# VidSpot (English / Urdu) — v1.6.2
+# VidSpot (English / Urdu) — v1.6.3
 
 **VidSpot: Video Downloader** — *Save public videos, reels and MP3 audio in HD. Fast library, offline converter.*
 
@@ -7,14 +7,14 @@ A clean, honest, reliable **Android video, audio & photo downloader** built with
 ## Direct Android APK Downloads
 
 - **64-bit APK (Recommended — Samsung, Infinix, Tecno, Vivo, Oppo, Xiaomi, Pixel):**  
-  [Download VidSpot-1.6.2-arm64-v8a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.2-arm64-v8a.apk)
+  [Download VidSpot-1.6.3-arm64-v8a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.3-arm64-v8a.apk)
 - **32-bit APK (Older Android phones only):**  
-  [Download VidSpot-1.6.2-armeabi-v7a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.2-armeabi-v7a.apk)
+  [Download VidSpot-1.6.3-armeabi-v7a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.3-armeabi-v7a.apk)
 
 > Existing `VidSaver` / `VidSpot` installs update **in place** (`applicationId = com.ahmednawaz.vidsaver` is intentionally preserved). Earlier downloads in `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` remain visible, playable, shareable, and duplicate-protected.
 
 ### How to Install on Android
-1. Download **`VidSpot-1.6.2-arm64-v8a.apk`** (or `armeabi-v7a` for older 32-bit devices).
+1. Download **`VidSpot-1.6.3-arm64-v8a.apk`** (or `armeabi-v7a` for older 32-bit devices).
 2. Open **Files / Downloads** and tap the `.apk` file.
 3. If Android asks for permission, tap **Settings → Install unknown apps → Allow**.
 4. Tap **Install**, open **VidSpot** once, and then tap **Share → VidSpot** from any supported social app.
@@ -42,6 +42,17 @@ A clean, honest, reliable **Android video, audio & photo downloader** built with
 - Earlier `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` items remain readable in Library and are never moved or deleted automatically.
 
 ## Changelog
+### v1.6.3 (`versionCode 12`) — Emergency Engine Reset Fix
+**English:**
+- **Full Emergency Engine Reset (`CLEANUP → EXTRACT → INIT → VERSION_CHECK → METADATA_CHECK → READY`):** Safely stops active downloads/fetches (marking tasks `PAUSED`), rescues any stray cookie file, clears ONLY `no_backup/youtubedl-android/` + `vidspot-engine-staging/` + engine SharedPreferences markers synchronously (`.commit()`), resets static `YoutubeDL.initialized`/`FFmpeg.initialized` flags, extracts fresh bundled `R.raw.ytdlp` + Python + FFmpeg, verifies real `libpython.so yt-dlp --version`, and runs a public metadata check when online.
+- **Shebang-Safe Zipapp Parser:** Added `PK\x03\x04` offset-skipping `ZipInputStream` fallback + `hasValidZipappStructure()` in `EngineDiagnostics` so Android ART never falsely rejects `res/raw/ytdlp`'s 23-byte `#!/usr/bin/env python3\n` shebang preamble.
+- **Stage Diagnostics & Repair Navigation:** `Copy Diagnostics` (now also shown directly inside the Engine card during `NEEDS_REPAIR`) reports `Network Status`, `Engine State`, `Last Engine Stage`, redacted exception, and file existence/sizes (zero cookies/tokens/URLs). Tapping the top-right **Repair** pill jumps directly to the Engine card.
+- **Independent Network vs Engine Status:** Added `NetworkMonitor.isOnline` and a separate `Online` / `Offline` indicator in `ProHeaderBar` so engine failures never flip network status.
+
+**اردو (خلاصہ):**
+- **ایمرجنسی انجن ری سیٹ:** اب `Repair Engine` پرانی ٹوٹی ہوئی `youtubedl-android` اسٹیٹ اور ورژن مارکرز کو صاف کر کے (ڈاؤن لوڈز، ہسٹری، سیٹنگز اور کوکیز محفوظ رکھتے ہوئے) بنڈلڈ `yt-dlp`، `Python` اور `FFmpeg` کو تازہ بحال کر کے حقیقی `--version` اور میٹا ڈیٹا سے تصدیق کرتا ہے۔
+- **آسان ڈائیگنوسٹکس اور الگ نیٹ ورک اسٹیٹس:** ہوم پر `Online/Offline` الگ دکھایا گیا ہے اور ٹاپ رائٹ `Repair` پِل سیدھا انجن کارڈ پر لے جاتی ہے۔
+
 ### v1.6.2 (`versionCode 11`) — Engine State Consistency Fix
 **English:**
 - **Single-Source 5-State Engine Machine:** Replaced conflicting `engineStatus`/`isUpdatingEngine`/`isRepairingEngine`/`updateMessage` fields with one immutable `EngineStatus(state, version, message)` using `EngineHealthState`: `READY`, `UPDATING`, `REPAIRING`, `NEEDS_REPAIR`, `UPDATE_FAILED_WORKING_ENGINE_KEPT`.

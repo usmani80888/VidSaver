@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +45,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -105,10 +107,18 @@ fun ToolsScreen(
     onCopyDiagnostics: () -> Unit,
     onPlayConvertedAudio: (com.ahmednawaz.vidsaver.model.HistoryItem) -> Unit = {},
     onPickCustomFolder: () -> Unit = {},
-    onResetCustomFolder: () -> Unit = {}
+    onResetCustomFolder: () -> Unit = {},
+    scrollToEngineTrigger: Long = 0L
 ) {
     var selectedBitrate by remember { mutableIntStateOf(320) }
     var selectedExt by remember { mutableStateOf("mp3") }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(scrollToEngineTrigger) {
+        if (scrollToEngineTrigger > 0L) {
+            listState.animateScrollToItem(3)
+        }
+    }
 
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -127,6 +137,7 @@ fun ToolsScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 16.dp,
@@ -756,7 +767,7 @@ fun ToolsScreen(
                     val showBanner = !bannerMessage.isNullOrBlank() &&
                         !engine.isBusy &&
                         engine.state != EngineHealthState.NEEDS_REPAIR
-                    if (showBanner && bannerMessage != null) {
+                    if (showBanner) {
                         Spacer(Modifier.height(10.dp))
                         val isInfoKept = engine.state == EngineHealthState.UPDATE_FAILED_WORKING_ENGINE_KEPT
                         Surface(
@@ -769,7 +780,7 @@ fun ToolsScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = bannerMessage,
+                                text = bannerMessage!!,
                                 color = if (isInfoKept) CyanBright else NeonGreen,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(10.dp)
@@ -836,6 +847,32 @@ fun ToolsScreen(
                                 Spacer(Modifier.width(5.dp))
                                 Text("Repair Engine", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                             }
+                        }
+                    }
+
+                    if (engine.needsRepair) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = onCopyDiagnostics,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(38.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, PurpleBright.copy(alpha = 0.55f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PurpleBright)
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Copy Diagnostics (Redacted)", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+                        }
+                        if (!uiState.diagnosticsMessage.isNullOrBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = uiState.diagnosticsMessage,
+                                color = NeonGreen,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }

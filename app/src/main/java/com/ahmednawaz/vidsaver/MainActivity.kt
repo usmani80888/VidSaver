@@ -336,6 +336,7 @@ class MainActivity : ComponentActivity() {
                                         onOpenGuide = viewModel::openGuide,
                                         onOpenBatch = { viewModel.openBatchDialog() },
                                         onRepairEngine = viewModel::repairYtDlpEngine,
+                                        onRepairPillClick = viewModel::navigateToEngineRepair,
                                         onDismissBanner = viewModel::clearBanner
                                     )
 
@@ -376,6 +377,7 @@ class MainActivity : ComponentActivity() {
                                         uiState = uiState,
                                         strings = strings,
                                         bottomContentPadding = listBottomPad,
+                                        scrollToEngineTrigger = uiState.scrollToEngineSeq,
                                         onPickVideoAndConvert = { uri, bitrate, ext ->
                                             viewModel.convertVideoUriToAudio(
                                                 uri = uri,

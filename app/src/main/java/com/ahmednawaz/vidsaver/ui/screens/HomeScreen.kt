@@ -139,6 +139,7 @@ fun HomeScreen(
     onOpenGuide: () -> Unit,
     onOpenBatch: () -> Unit = {},
     onRepairEngine: () -> Unit = onOpenConverterTab,
+    onRepairPillClick: () -> Unit = onOpenConverterTab,
     onDismissBanner: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
@@ -158,13 +159,15 @@ fun HomeScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Brand Header — strictly clean, stays "Ready" even while background downloads run
+        // Brand Header — strictly clean; Network status is independent from Engine status
         item {
             ProHeaderBar(
                 engineStatus = uiState.engineStatus,
+                isOnline = uiState.isOnline,
                 accentColor = accentColor,
                 onBackClick = if (uiState.mediaInfo != null) onClearClick else null,
-                onGuideClick = onOpenGuide
+                onGuideClick = onOpenGuide,
+                onEnginePillClick = onRepairPillClick
             )
         }
 
@@ -475,9 +478,11 @@ fun HomeScreen(
 @Composable
 private fun ProHeaderBar(
     engineStatus: EngineStatus,
+    isOnline: Boolean,
     accentColor: Color,
     onBackClick: (() -> Unit)?,
-    onGuideClick: () -> Unit
+    onGuideClick: () -> Unit,
+    onEnginePillClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -514,6 +519,31 @@ private fun ProHeaderBar(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(text = "Vid", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
                     Text(text = "Spot", color = CyanBright, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.width(6.dp))
+                    // Independent Network indicator (never affected by engine failures)
+                    val netColor = if (isOnline) NeonGreen else TextMuted
+                    Surface(
+                        color = netColor.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .background(netColor, CircleShape)
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                text = if (isOnline) "Online" else "Offline",
+                                color = netColor,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
                 Text(
                     text = "FB • IG • YT • TikTok • X • DM • PIN",
@@ -549,7 +579,10 @@ private fun ProHeaderBar(
             Surface(
                 color = statusColor.copy(alpha = 0.14f),
                 shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.48f))
+                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.48f)),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(onClick = onEnginePillClick)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),

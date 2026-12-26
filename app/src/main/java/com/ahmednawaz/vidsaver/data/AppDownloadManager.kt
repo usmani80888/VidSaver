@@ -201,6 +201,29 @@ class AppDownloadManager(
         ids.forEach { cancel(it) }
     }
 
+    /**
+     * Stops active download jobs and marks them PAUSED for emergency engine repair.
+     * Preserves all tasks, history, settings, and cookies.
+     */
+    fun pauseAllActiveForEngineRepair(): Int {
+        val activeIds = _tasks.value
+            .filter { it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.PROCESSING }
+            .map { it.id }
+        activeIds.forEach { id ->
+            repository.cancelDownload(id)
+            taskJobs.remove(id)?.cancel()
+            updateTask(id, forcePersist = true) {
+                it.copy(
+                    status = DownloadStatus.PAUSED,
+                    speedBytesPerSec = 0L,
+                    etaSeconds = -1L,
+                    statusMessage = "Paused for engine repair"
+                )
+            }
+        }
+        return activeIds.size
+    }
+
     fun remove(taskId: String) {
         val task = _tasks.value.firstOrNull { it.id == taskId } ?: return
         if (task.status == DownloadStatus.DOWNLOADING || task.status == DownloadStatus.PROCESSING) {

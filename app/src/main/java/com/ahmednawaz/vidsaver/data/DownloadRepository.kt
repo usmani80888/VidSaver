@@ -69,6 +69,10 @@ class DownloadRepository(private val context: Context) {
     var lastEngineErrorDetail: String? = null
         private set
 
+    @Volatile
+    var lastEngineStage: YtDlpEngineManager.EngineStage = YtDlpEngineManager.EngineStage.NONE
+        private set
+
     /** Optional provider returning (customTreeUriString, customFolderLabel). */
     @Volatile
     var customFolderUriProvider: () -> Pair<String?, String?> = { null to null }
@@ -76,8 +80,11 @@ class DownloadRepository(private val context: Context) {
     private val cookiesFile: File
         get() = File(context.noBackupFilesDir, "auth/cookies.txt")
 
+    private val engineRootDir: File
+        get() = File(context.noBackupFilesDir, "youtubedl-android")
+
     private val ytdlpBinaryFile: File
-        get() = File(context.noBackupFilesDir, "youtubedl-android/yt-dlp/yt-dlp")
+        get() = File(engineRootDir, "yt-dlp/yt-dlp")
 
     /** Kept OUTSIDE youtubedl-android/yt-dlp/ so library FileUtils.deleteDirectory can never wipe it. */
     private val ytdlpBackupFile: File
@@ -88,10 +95,38 @@ class DownloadRepository(private val context: Context) {
 
     fun loadPersistedEngineStatus(): EngineStatus = engineStateStore.load()
 
+    /**
+     * Returns safe file-existence and size metadata for diagnostics (never cookie contents/URLs).
+     */
+    fun buildEnginePathsSummary(): String {
+        val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+        val pythonPkg = File(engineRootDir, "packages/python")
+        val ffmpegPkg = File(engineRootDir, "packages/ffmpeg")
+        val staleUpgrading = File(engineRootDir, "yt-dlp/yt-dlp.upgrading")
+        fun fileInfo(label: String, f: File): String =
+            "  $label: exists=${f.exists()}, size=${if (f.isFile) f.length() else -1L}"
+        fun dirInfo(label: String, d: File): String =
+            "  $label: exists=${d.exists()}, items=${if (d.isDirectory) (d.listFiles()?.size ?: 0) else -1}"
+
+        return buildString {
+            appendLine(fileInfo("yt-dlp", ytdlpBinaryFile))
+            appendLine(fileInfo("yt-dlp.bak", ytdlpBackupFile))
+            appendLine(fileInfo("yt-dlp.upgrading", staleUpgrading))
+            appendLine(dirInfo("packages/python", pythonPkg))
+            appendLine(dirInfo("packages/ffmpeg", ffmpegPkg))
+            appendLine(fileInfo("libpython.so", File(nativeDir, "libpython.so")))
+            appendLine(fileInfo("libpython.zip.so", File(nativeDir, "libpython.zip.so")))
+            appendLine(fileInfo("libffmpeg.so", File(nativeDir, "libffmpeg.so")))
+            appendLine(fileInfo("libffmpeg.zip.so", File(nativeDir, "libffmpeg.zip.so")))
+            append("  cookies.txt: present=${if (hasAuthorizedCookies()) "YES" else "NO"}")
+        }
+    }
+
     companion object {
         const val BUNDLED_YTDLP_VERSION = "2026.12.12"
         private const val MAX_FETCH_RETRIES = 2
         private const val YTDLP_LATEST_RELEASE_API = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
+        private const val REPAIR_VERIFY_PUBLIC_URL = "https://www.facebook.com/watch/?v=10153231379946729"
     }
 
     fun loadHistory(): List<HistoryItem> = historyStore.loadAll()
@@ -175,13 +210,6 @@ class DownloadRepository(private val context: Context) {
         }
     }
 
-    /**
-     * Initializes youtubedl-android and FFmpeg with serialized safe preflight:
-     * 1. Cleans stale `yt-dlp.upgrading*` artifacts in engine & staging dirs FIRST.
-     * 2. Restores/installs a verified `yt-dlp` binary BEFORE calling `YoutubeDL.init(...)`.
-     * 3. Initializes YoutubeDL + FFmpeg and verifies the live binary version.
-     * 4. Persists verified READY status (clearing any stale NEEDS_REPAIR flag).
-     */
     suspend fun initializeEngine(): Result<String?> = withContext(Dispatchers.IO) {
         engineMutex.withLock {
             initializeEngineLocked()
@@ -190,34 +218,38 @@ class DownloadRepository(private val context: Context) {
 
     private fun initializeEngineLocked(): Result<String?> {
         return runCatching {
+            lastEngineStage = YtDlpEngineManager.EngineStage.CLEANUP
             val staleCleaned = YtDlpEngineManager.cleanupStaleArtifacts(ytdlpBinaryFile.parentFile, ytdlpStagingDir)
             if (staleCleaned.isNotEmpty()) {
                 Log.w(tag, "Cleaned stale yt-dlp artifacts before init: $staleCleaned")
             }
 
             if (!initialized || !YtDlpEngineManager.isValidEngineArchive(ytdlpBinaryFile)) {
-                // CRITICAL: restore/ensure verified yt-dlp binary BEFORE calling YoutubeDL.init()
+                lastEngineStage = YtDlpEngineManager.EngineStage.EXTRACT
                 ensureLatestBundledYtDlpLocked()
+                lastEngineStage = YtDlpEngineManager.EngineStage.INIT
                 YoutubeDL.getInstance().init(context.applicationContext)
                 FFmpeg.getInstance().init(context.applicationContext)
                 initialized = true
             }
 
+            lastEngineStage = YtDlpEngineManager.EngineStage.VERSION_CHECK
             val realVersion = YtDlpEngineManager.readValidVersion(ytdlpBinaryFile)
                 ?: YoutubeDL.getInstance().version(context.applicationContext)
                 ?: BUNDLED_YTDLP_VERSION
             activeYtDlpVersion = realVersion
             lastEngineErrorDetail = null
+            lastEngineStage = YtDlpEngineManager.EngineStage.READY
             YtDlpEngineManager.saveRollbackCopy(ytdlpBinaryFile, externalBackupFile = ytdlpBackupFile)
             engineStateStore.saveVerifiedReady(realVersion)
             Log.i(tag, "Engine ready: yt-dlp=$realVersion, cookiesLoaded=${hasAuthorizedCookies()}")
             realVersion
         }.onFailure { err ->
             initialized = false
-            val redacted = EngineDiagnostics.redactSecrets(err.message ?: err.javaClass.simpleName)
+            val redacted = "${err.javaClass.simpleName}: ${EngineDiagnostics.redactForDiagnostics(err.message)}"
             lastEngineErrorDetail = redacted
             engineStateStore.saveNeedsRepair()
-            Log.e(tag, "Failed to initialize yt-dlp/ffmpeg: $redacted")
+            Log.e(tag, "Failed to initialize yt-dlp/ffmpeg at stage=$lastEngineStage: $redacted")
         }
     }
 
@@ -249,29 +281,117 @@ class DownloadRepository(private val context: Context) {
             .edit()
             .putString("dlpVersion", version)
             .putString("dlpVersionName", version)
-            .apply()
+            .commit()
+    }
+
+    private fun clearEngineVersionMarkersOnly() {
+        context.applicationContext
+            .getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE)
+            .edit()
+            .remove("pythonLibVersion")
+            .remove("ffmpegLibVersion")
+            .remove("dlpVersion")
+            .remove("dlpVersionName")
+            .commit()
+    }
+
+    private fun resetLibraryInitFlags() {
+        listOf(
+            "com.yausername.youtubedl_android.YoutubeDL",
+            "com.yausername.ffmpeg.FFmpeg"
+        ).forEach { className ->
+            runCatching {
+                val clazz = Class.forName(className)
+                val field = clazz.getDeclaredField("initialized")
+                field.isAccessible = true
+                field.setBoolean(null, false)
+            }.onFailure { err ->
+                Log.w(tag, "Could not reset static init flag on $className: ${err.javaClass.simpleName}")
+            }
+        }
     }
 
     /**
-     * Explicit user Repair Engine action:
-     * NEVER calls normal initializeEngine() first.
-     * 1. Rejects safely if downloads/metadata extraction are active.
-     * 2. Cleans stale `yt-dlp.upgrading*` artifacts in engine & staging dirs.
-     * 3. Atomically restores bundled `R.raw.ytdlp` (or protected backup) FIRST.
-     * 4. Calls `YoutubeDL.init()` + `FFmpeg.init()` and verifies archive version.
-     * 5. Clears stale `NEEDS_REPAIR` flag and returns single-source `EngineStatus.READY`.
-     * Never touches downloads, Library history, settings, or cookies.
+     * Runs the real bundled Android Python binary against `yt-dlp --version` to verify the
+     * extracted python runtime + zipapp actually execute (not just SharedPreferences markers).
      */
-    suspend fun repairEngine(): EngineStatus = withContext(Dispatchers.IO) {
-        val canProceed = engineMutex.withLock {
-            if (engineMaintenanceRunning || activeEngineOps > 0) {
-                false
-            } else {
-                engineMaintenanceRunning = true
-                true
-            }
+    private fun verifyRealEngineVersionCommand(): String {
+        val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+        val pythonBin = File(nativeDir, "libpython.so")
+        val packagesDir = File(engineRootDir, "packages")
+        val pythonDir = File(packagesDir, "python")
+        val ffmpegDir = File(packagesDir, "ffmpeg")
+
+        if (!pythonBin.exists()) {
+            throw IllegalStateException("libpython.so missing in nativeLibraryDir")
         }
-        if (!canProceed) {
+        if (!ytdlpBinaryFile.exists() || ytdlpBinaryFile.length() == 0L) {
+            throw IllegalStateException("yt-dlp binary missing after extract")
+        }
+
+        val pb = ProcessBuilder(
+            pythonBin.absolutePath,
+            ytdlpBinaryFile.absolutePath,
+            "--version"
+        ).redirectErrorStream(true)
+
+        val env = pb.environment()
+        env["LD_LIBRARY_PATH"] = listOfNotNull(
+            File(pythonDir, "usr/lib").takeIf { it.exists() }?.absolutePath,
+            File(ffmpegDir, "usr/lib").takeIf { it.exists() }?.absolutePath,
+            nativeDir.absolutePath,
+            env["LD_LIBRARY_PATH"]
+        ).joinToString(":")
+        env["PYTHONHOME"] = File(pythonDir, "usr").absolutePath
+        env["SSL_CERT_FILE"] = File(pythonDir, "usr/etc/tls/cert.pem").absolutePath
+        env["TMPDIR"] = context.cacheDir.absolutePath
+
+        val proc = pb.start()
+        val output = proc.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }.trim()
+        val exitCode = proc.waitFor()
+        if (exitCode != 0 || output.isBlank()) {
+            val redacted = EngineDiagnostics.redactForDiagnostics(output.take(200))
+            throw IllegalStateException("yt-dlp --version failed (exit=$exitCode): $redacted")
+        }
+        return output.lineSequence().lastOrNull()?.trim().orEmpty().ifBlank { BUNDLED_YTDLP_VERSION }
+    }
+
+    /**
+     * Emergency Repair Engine reset (v1.6.3):
+     * 1. CLEANUP — quiesces active engine work (never deletes user media/history/settings/cookies),
+     *    rescues any stray cookie file, resets ONLY `no_backup/youtubedl-android/` + staging dir,
+     *    clears engine version markers synchronously, and resets static library init flags.
+     * 2. EXTRACT — extracts bundled `R.raw.ytdlp` atomically and verifies archive via dual parser.
+     * 3. INIT — reinitializes YoutubeDL + FFmpeg fresh from bundled native zip packages.
+     * 4. VERSION_CHECK — executes real `libpython.so yt-dlp --version`.
+     * 5. METADATA_CHECK — when online, runs a real public metadata check (fails NEEDS_REPAIR only
+     *    on genuine local engine errors, never on network/403/429).
+     */
+    suspend fun repairEngine(
+        isOnline: Boolean = true,
+        onQuiesceActiveWork: () -> Unit = {}
+    ): EngineStatus = withContext(Dispatchers.IO) {
+        lastEngineStage = YtDlpEngineManager.EngineStage.CLEANUP
+        runCatching { onQuiesceActiveWork() }
+
+        // Wait up to 3s for active engine ops to quiesce safely.
+        var locked = false
+        for (attempt in 0 until 20) {
+            val acquired = engineMutex.withLock {
+                if (!engineMaintenanceRunning && activeEngineOps == 0) {
+                    engineMaintenanceRunning = true
+                    true
+                } else {
+                    false
+                }
+            }
+            if (acquired) {
+                locked = true
+                break
+            }
+            delay(150L)
+        }
+        if (!locked) {
             val currentVer = YtDlpEngineManager.readValidVersion(ytdlpBinaryFile) ?: activeYtDlpVersion
             return@withContext YtDlpEngineManager.StateReducer.onBlockedWhileBusy(
                 EngineStatus(
@@ -280,54 +400,94 @@ class DownloadRepository(private val context: Context) {
                 )
             )
         }
+
         try {
-            val repaired = YtDlpEngineManager.forceRepairFromBundled(
+            // Stage 1: CLEANUP — wipe ONLY broken engine root + staging + marker prefs
+            lastEngineStage = YtDlpEngineManager.EngineStage.CLEANUP
+            initialized = false
+            val resetActions = YtDlpEngineManager.emergencyResetEngineDir(
+                engineRootDir = engineRootDir,
+                stagingDir = ytdlpStagingDir,
+                authDir = cookiesFile.parentFile
+            )
+            clearEngineVersionMarkersOnly()
+            resetLibraryInitFlags()
+            Log.i(tag, "Emergency cleanup complete: $resetActions")
+
+            // Stage 2: EXTRACT — extract bundled R.raw.ytdlp fresh BEFORE YoutubeDL.init()
+            lastEngineStage = YtDlpEngineManager.EngineStage.EXTRACT
+            val extracted = YtDlpEngineManager.forceRepairFromBundled(
                 targetFile = ytdlpBinaryFile,
                 externalBackupFile = ytdlpBackupFile,
                 stagingDir = ytdlpStagingDir,
                 bundledStreamProvider = { context.resources.openRawResource(R.raw.ytdlp) }
             )
-            when (repaired) {
-                is YtDlpEngineManager.RecoveryResult.Ready -> {
-                    syncYtDlpVersionPrefs(repaired.version)
-                    // Initialize AFTER verified binary is safely in place.
-                    runCatching {
-                        YoutubeDL.getInstance().init(context.applicationContext)
-                        FFmpeg.getInstance().init(context.applicationContext)
-                    }.onFailure { err ->
-                        val redacted = EngineDiagnostics.redactSecrets(err.message ?: err.javaClass.simpleName)
-                        lastEngineErrorDetail = redacted
-                        initialized = false
-                        engineStateStore.saveNeedsRepair()
-                        Log.e(tag, "Repair post-init failed: $redacted")
-                        return@withContext YtDlpEngineManager.StateReducer.onInitFailure()
-                    }
-
-                    val verifiedVer = YtDlpEngineManager.readValidVersion(ytdlpBinaryFile)
-                        ?: repaired.version
-                    activeYtDlpVersion = verifiedVer
-                    initialized = true
-                    lastEngineErrorDetail = null
-                    YtDlpEngineManager.saveRollbackCopy(ytdlpBinaryFile, externalBackupFile = ytdlpBackupFile)
-                    engineStateStore.saveVerifiedReady(verifiedVer)
-                    Log.i(tag, "Engine repaired & verified: ver=$verifiedVer, action=${repaired.action}, cleaned=${repaired.cleanedArtifacts}")
-                    YtDlpEngineManager.StateReducer.onRepairSuccess(verifiedVer)
-                }
+            val extractedVer = when (extracted) {
+                is YtDlpEngineManager.RecoveryResult.Ready -> extracted.version
                 is YtDlpEngineManager.RecoveryResult.Failed -> {
-                    initialized = false
-                    lastEngineErrorDetail = EngineDiagnostics.redactSecrets(repaired.reason)
-                    engineStateStore.saveNeedsRepair()
-                    Log.e(tag, "Engine repair failed: $lastEngineErrorDetail")
-                    YtDlpEngineManager.StateReducer.onInitFailure()
+                    // Fallback check: accept valid zipapp structure if a ROM ZipFile quirk threw on metadata
+                    if (EngineDiagnostics.hasValidZipappStructure(ytdlpBinaryFile)) {
+                        BUNDLED_YTDLP_VERSION
+                    } else {
+                        throw IllegalStateException("Bundled extract failed: ${extracted.reason}")
+                    }
                 }
             }
+            ytdlpBinaryFile.setExecutable(true, false)
+            syncYtDlpVersionPrefs(extractedVer)
+
+            // Stage 3: INIT — reinitialize YoutubeDL (fresh python) + FFmpeg (fresh ffmpeg)
+            lastEngineStage = YtDlpEngineManager.EngineStage.INIT
+            YoutubeDL.getInstance().init(context.applicationContext)
+            FFmpeg.getInstance().init(context.applicationContext)
+            initialized = true
+            YtDlpEngineManager.saveRollbackCopy(ytdlpBinaryFile, externalBackupFile = ytdlpBackupFile)
+
+            // Stage 4: VERSION_CHECK — verify real Python execution of yt-dlp --version
+            lastEngineStage = YtDlpEngineManager.EngineStage.VERSION_CHECK
+            val liveVer = verifyRealEngineVersionCommand()
+            syncYtDlpVersionPrefs(liveVer)
+            activeYtDlpVersion = liveVer
+
+            // Stage 5: METADATA_CHECK — real public metadata check when online
+            lastEngineStage = YtDlpEngineManager.EngineStage.METADATA_CHECK
+            var statusNote = "Engine repaired ($liveVer). Downloads, history, and cookies are safe."
+            if (isOnline) {
+                runCatching {
+                    val verifyReq = YoutubeDLRequest(REPAIR_VERIFY_PUBLIC_URL).apply {
+                        addOption("--no-playlist")
+                        addOption("--no-warnings")
+                        addOption("--socket-timeout", "10")
+                        addOption("--retries", "0")
+                    }
+                    YoutubeDL.getInstance().getInfo(verifyReq)
+                }.onFailure { err ->
+                    val redacted = EngineDiagnostics.redactForDiagnostics(err.message)
+                    if (YtDlpEngineManager.isLocalEngineFailure(redacted)) {
+                        throw IllegalStateException("Metadata engine check failed: ${err.javaClass.simpleName}: $redacted", err)
+                    }
+                    Log.w(tag, "Post-repair metadata check hit network/platform error (engine OK): $redacted")
+                    statusNote = "Engine repaired ($liveVer). Ready for downloads."
+                }
+            } else {
+                statusNote = "Engine repaired ($liveVer). Ready (offline — metadata check skipped)."
+            }
+
+            // Stage 6: READY
+            lastEngineStage = YtDlpEngineManager.EngineStage.READY
+            lastEngineErrorDetail = null
+            engineStateStore.saveVerifiedReady(liveVer)
+            Log.i(tag, "Emergency repair succeeded & verified: ver=$liveVer")
+            YtDlpEngineManager.StateReducer.onRepairSuccess(liveVer).copy(message = statusNote)
         } catch (e: Exception) {
             initialized = false
-            lastEngineErrorDetail = EngineDiagnostics.redactSecrets(e.message ?: e.javaClass.simpleName)
+            val redacted = "${e.javaClass.simpleName}: ${EngineDiagnostics.redactForDiagnostics(e.message)}"
+            lastEngineErrorDetail = redacted
             engineStateStore.saveNeedsRepair()
-            Log.e(tag, "Engine repair exception: $lastEngineErrorDetail")
+            Log.e(tag, "Emergency repair FAILED at stage=$lastEngineStage: $redacted")
             YtDlpEngineManager.StateReducer.onInitFailure()
         } finally {
+            YtDlpEngineManager.cleanupStaleArtifacts(ytdlpBinaryFile.parentFile, ytdlpStagingDir)
             engineMutex.withLock {
                 engineMaintenanceRunning = false
             }
