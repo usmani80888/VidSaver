@@ -42,7 +42,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
@@ -313,7 +313,7 @@ fun DownloadsScreen(
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Rounded.QueueMusic, null, tint = AudioGold, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = AudioGold, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("Play All", color = AudioGold, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                                 }

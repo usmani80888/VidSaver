@@ -44,7 +44,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Android Share Sheet target: shows up next to WhatsApp when sharing from Facebook, YouTube, etc. -->
+            <!-- Android Share Sheet target for sharing public links from social media apps. -->
             <intent-filter android:label="@string/share_label">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

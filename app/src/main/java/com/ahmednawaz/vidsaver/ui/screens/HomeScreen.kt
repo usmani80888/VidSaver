@@ -110,6 +110,7 @@ import com.ahmednawaz.vidsaver.ui.theme.InstagramPink
 import com.ahmednawaz.vidsaver.ui.theme.NeonGreen
 import com.ahmednawaz.vidsaver.ui.theme.PinterestRed
 import com.ahmednawaz.vidsaver.ui.theme.PurpleBright
+import com.ahmednawaz.vidsaver.ui.theme.SnapchatYellow
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceCardHigh
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceElevated
 import com.ahmednawaz.vidsaver.ui.theme.TextMuted
@@ -137,6 +138,7 @@ fun HomeScreen(
     onOpenConverterTab: () -> Unit,
     onOpenGuide: () -> Unit,
     onOpenBatch: () -> Unit = {},
+    onRepairEngine: () -> Unit = onOpenConverterTab,
     onDismissBanner: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
@@ -152,7 +154,7 @@ fun HomeScreen(
             start = 16.dp,
             end = 16.dp,
             top = 12.dp,
-            bottom = bottomContentPadding.calculateBottomPadding() + 24.dp
+            bottom = bottomContentPadding.calculateBottomPadding() + 20.dp
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -348,8 +350,10 @@ fun HomeScreen(
                     canRetry = uiState.activeError.canRetry,
                     suggestUpdate = uiState.activeError.suggestUpdate,
                     suggestAuth = uiState.activeError.suggestAuth,
+                    suggestRepair = uiState.activeError.suggestRepair,
                     onRetry = onFetchClick,
                     onOpenUpdater = onOpenConverterTab,
+                    onRepairEngine = onRepairEngine,
                     onDismiss = onDismissBanner
                 )
             }
@@ -454,10 +458,10 @@ fun HomeScreen(
                         accentColor = accentColor,
                         selectedHint = selectedPlatformHint,
                         onPlatformClick = { platformLabel ->
-                            selectedPlatformHint = if (platformLabel == "Web Link") {
-                                "Share or paste any supported public web-video or image link above"
-                            } else {
-                                "Share a public $platformLabel link to VidSpot or paste it above"
+                            selectedPlatformHint = when (platformLabel) {
+                                "Snapchat" -> "Share a public Snapchat link or paste it above (note: Snapchat currently restricts anonymous access on some devices)."
+                                "Web Link" -> "Share or paste any supported public web-video or image link above"
+                                else -> "Share a public $platformLabel link to VidSpot or paste it above"
                             }
                             runCatching { linkFocusRequester.requestFocus() }
                         }
@@ -1498,27 +1502,57 @@ private fun ShareSheetFlowCard(
                 }
 
                 ShareAppIconTile(
-                    label = "Web Link",
+                    label = "Snapchat",
                     highlighted = false,
                     accentColor = accentColor,
                     modifier = Modifier.weight(1f),
-                    onClick = { onPlatformClick("Web Link") }
+                    onClick = { onPlatformClick("Snapchat") }
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Brush.linearGradient(listOf(Color(0xFF0E7490), Color(0xFF1D4ED8)))),
+                            .background(SnapchatYellow),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Public,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(23.dp)
-                        )
+                        Canvas(modifier = Modifier.size(26.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            val ghost = Path().apply {
+                                moveTo(w * 0.50f, h * 0.10f)
+                                cubicTo(w * 0.30f, h * 0.10f, w * 0.27f, h * 0.29f, w * 0.27f, h * 0.42f)
+                                cubicTo(w * 0.23f, h * 0.43f, w * 0.17f, h * 0.41f, w * 0.15f, h * 0.44f)
+                                cubicTo(w * 0.13f, h * 0.47f, w * 0.20f, h * 0.50f, w * 0.24f, h * 0.52f)
+                                cubicTo(w * 0.22f, h * 0.61f, w * 0.14f, h * 0.69f, w * 0.08f, h * 0.72f)
+                                cubicTo(w * 0.12f, h * 0.76f, w * 0.22f, h * 0.77f, w * 0.27f, h * 0.79f)
+                                cubicTo(w * 0.30f, h * 0.85f, w * 0.36f, h * 0.83f, w * 0.41f, h * 0.85f)
+                                cubicTo(w * 0.45f, h * 0.87f, w * 0.47f, h * 0.91f, w * 0.50f, h * 0.91f)
+                                cubicTo(w * 0.53f, h * 0.91f, w * 0.55f, h * 0.87f, w * 0.59f, h * 0.85f)
+                                cubicTo(w * 0.64f, h * 0.83f, w * 0.70f, h * 0.85f, w * 0.73f, h * 0.79f)
+                                cubicTo(w * 0.78f, h * 0.77f, w * 0.88f, h * 0.76f, w * 0.92f, h * 0.72f)
+                                cubicTo(w * 0.86f, h * 0.69f, w * 0.78f, h * 0.61f, w * 0.76f, h * 0.52f)
+                                cubicTo(w * 0.80f, h * 0.50f, w * 0.87f, h * 0.47f, w * 0.85f, h * 0.44f)
+                                cubicTo(w * 0.83f, h * 0.41f, w * 0.77f, h * 0.43f, w * 0.73f, h * 0.42f)
+                                cubicTo(w * 0.73f, h * 0.29f, w * 0.70f, h * 0.10f, w * 0.50f, h * 0.10f)
+                                close()
+                            }
+                            drawPath(path = ghost, color = Color.White)
+                            drawPath(
+                                path = ghost,
+                                color = Color(0xFF0A0F1D),
+                                style = Stroke(width = w * 0.065f)
+                            )
+                        }
                     }
                 }
             }
+
+            Text(
+                text = "Generic public Web Links & direct image URLs also work in Smart Link Detector & Batch Download.",
+                color = TextMuted,
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             if (!selectedHint.isNullOrBlank()) {
                 Surface(

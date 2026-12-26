@@ -65,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -245,40 +246,43 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .onSizeChanged { measuredBottomBarHeightPx = it.height }
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = listOf(
-                                                    BgDark.copy(alpha = 0f),
-                                                    BgDark.copy(alpha = 0.92f),
-                                                    BgDark
-                                                )
-                                            )
-                                        )
+                                        .background(Color(0xFF060B1A).copy(alpha = 0.98f))
                                         .windowInsetsPadding(
                                             WindowInsets.navigationBars.union(WindowInsets.displayCutout)
                                         )
-                                        .padding(horizontal = 16.dp, vertical = 10.dp)
                                 ) {
-                                    if (uiState.audioState.hasActiveTrack && !uiState.audioState.isFullPlayerVisible) {
-                                        AudioMiniPlayerBar(
-                                            state = uiState.audioState,
-                                            accentColor = accentColor,
-                                            onExpand = viewModel::expandAudioPlayer,
-                                            onTogglePlayPause = viewModel::toggleAudioPlayPause,
-                                            onNext = viewModel::nextAudioTrack,
-                                            onClose = viewModel::closeAudioPlayer
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                    }
-                                    FloatingBottomNavBar(
-                                        selectedTab = uiState.selectedTab,
-                                        strings = strings,
-                                        accentColor = accentColor,
-                                        activeDownloadCount = uiState.activeDownloadCount,
-                                        badgePulseTrigger = badgePulseSeq,
-                                        onLibraryIconPositioned = { libraryIconCenter = it },
-                                        onSelectTab = viewModel::selectTab
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(1.dp)
+                                            .background(Color(0xFF1A294B))
                                     )
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                                    ) {
+                                        if (uiState.audioState.hasActiveTrack && !uiState.audioState.isFullPlayerVisible) {
+                                            AudioMiniPlayerBar(
+                                                state = uiState.audioState,
+                                                accentColor = accentColor,
+                                                onExpand = viewModel::expandAudioPlayer,
+                                                onTogglePlayPause = viewModel::toggleAudioPlayPause,
+                                                onNext = viewModel::nextAudioTrack,
+                                                onClose = viewModel::closeAudioPlayer
+                                            )
+                                            Spacer(Modifier.height(8.dp))
+                                        }
+                                        FloatingBottomNavBar(
+                                            selectedTab = uiState.selectedTab,
+                                            strings = strings,
+                                            accentColor = accentColor,
+                                            activeDownloadCount = uiState.activeDownloadCount,
+                                            badgePulseTrigger = badgePulseSeq,
+                                            onLibraryIconPositioned = { libraryIconCenter = it },
+                                            onSelectTab = viewModel::selectTab
+                                        )
+                                    }
                                 }
                             }
                         ) { innerPadding ->
@@ -287,13 +291,17 @@ class MainActivity : ComponentActivity() {
                                 innerPadding.calculateBottomPadding(),
                                 measuredBottomDp
                             )
-                            val listBottomPad = PaddingValues(bottom = effectiveBottomPadding)
+                            val listBottomPad = PaddingValues(bottom = 0.dp)
 
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .consumeWindowInsets(innerPadding)
-                                    .padding(top = innerPadding.calculateTopPadding())
+                                    .padding(
+                                        top = innerPadding.calculateTopPadding(),
+                                        bottom = effectiveBottomPadding
+                                    )
+                                    .clipToBounds()
                             ) {
                                 when (uiState.selectedTab) {
                                     AppTab.HOME -> HomeScreen(
@@ -327,6 +335,7 @@ class MainActivity : ComponentActivity() {
                                         onOpenConverterTab = { viewModel.selectTab(AppTab.TOOLS) },
                                         onOpenGuide = viewModel::openGuide,
                                         onOpenBatch = { viewModel.openBatchDialog() },
+                                        onRepairEngine = viewModel::repairYtDlpEngine,
                                         onDismissBanner = viewModel::clearBanner
                                     )
 
@@ -381,6 +390,7 @@ class MainActivity : ComponentActivity() {
                                         onSetLanguage = viewModel::setLanguage,
                                         onOpenGuide = viewModel::openGuide,
                                         onUpdateEngine = viewModel::updateYtDlpEngine,
+                                        onRepairEngine = viewModel::repairYtDlpEngine,
                                         onImportCookies = viewModel::importAuthorizedCookies,
                                         onRemoveCookies = viewModel::removeAuthorizedCookies,
                                         onCopyDiagnostics = ::copyDiagnosticsToClipboard,

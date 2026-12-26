@@ -27,14 +27,15 @@ class BrandingRegressionTest {
                 assertFalse("Legacy 'PRO' leaked into $lang string: $value", Regex("\\bPRO\\b").containsMatchIn(value))
             }
             assertTrue("Expected VidSpot in step2 for $lang", s.step2.contains("VidSpot"))
+            assertFalse("Misleading 'WhatsApp' position claim found for $lang: ${s.step2}", s.step2.contains("WhatsApp", ignoreCase = true))
         }
     }
 
     @Test
     fun diagnosticsReportUsesVidSpotBrandingAndFoldersAndRedactsSecrets() {
         val report = EngineDiagnostics.buildDiagnosticsReport(
-            appVersion = "1.5.1",
-            versionCode = 7,
+            appVersion = "1.6.1",
+            versionCode = 10,
             ytdlpVersion = "2026.12.12",
             androidVersion = "15",
             sdkInt = 35,
@@ -44,14 +45,17 @@ class BrandingRegressionTest {
             maxParallel = 2,
             activeCount = 0,
             completedCount = 3,
-            hasAuthorizedCookies = false
+            hasAuthorizedCookies = false,
+            lastEngineErrorDetail = "yt-dlp.upgrading ENOENT sessionid=HIDDEN_SESSION"
         )
         assertTrue(report.contains("VidSpot Diagnostics"))
         assertTrue(report.contains("Movies/VidSpot"))
         assertTrue(report.contains("Music/VidSpot"))
         assertTrue(report.contains("Pictures/VidSpot"))
+        assertTrue(report.contains("Engine Detail:"))
         assertFalse(report.contains("VidSaver"))
         assertFalse(report.contains("TOP_SECRET"))
+        assertFalse(report.contains("HIDDEN_SESSION"))
     }
 
     @Test

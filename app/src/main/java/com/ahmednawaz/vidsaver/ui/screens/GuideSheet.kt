@@ -106,7 +106,7 @@ fun GuideDialog(
                         icon = Icons.Rounded.Share,
                         color = accentColor,
                         title = "1. Share Sheet Flow (Fastest)",
-                        body = "Open Facebook, Instagram, YouTube, TikTok, X, Dailymotion, or Pinterest → tap Share on any public video or photo → choose VidSpot next to WhatsApp. The app detects the format automatically and shows only real available qualities."
+                        body = "Open Facebook, Instagram, YouTube, TikTok, X, Dailymotion, or Pinterest → tap Share on any public video or photo → choose VidSpot from the Share Sheet. The app detects the format automatically and shows only real available qualities."
                     )
                     GuideSectionCard(
                         icon = Icons.Rounded.Link,

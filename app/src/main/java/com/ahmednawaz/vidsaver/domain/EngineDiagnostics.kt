@@ -83,7 +83,8 @@ object EngineDiagnostics {
         maxParallel: Int,
         activeCount: Int,
         completedCount: Int,
-        hasAuthorizedCookies: Boolean
+        hasAuthorizedCookies: Boolean,
+        lastEngineErrorDetail: String? = null
     ): String {
         val raw = buildString {
             appendLine("VidSpot Diagnostics")
@@ -93,6 +94,9 @@ object EngineDiagnostics {
             appendLine("Android: $androidVersion (API $sdkInt)")
             appendLine("Device: $deviceModel")
             appendLine("Last Error Category: ${lastErrorCategory?.ifBlank { "None" } ?: "None"}")
+            if (!lastEngineErrorDetail.isNullOrBlank()) {
+                appendLine("Engine Detail: ${lastEngineErrorDetail.take(260)}")
+            }
             appendLine("Wi-Fi Only: ${if (wifiOnly) "ON" else "OFF"}")
             appendLine("Parallel Limit: $maxParallel")
             appendLine("Active/Queued Tasks: $activeCount")

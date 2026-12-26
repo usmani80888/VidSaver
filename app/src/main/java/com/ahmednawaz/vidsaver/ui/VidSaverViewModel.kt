@@ -77,6 +77,7 @@ data class VidSaverUiState(
     val isGuideOpen: Boolean = false,
     val shouldRequestNotificationPermission: Boolean = false,
     val isUpdatingEngine: Boolean = false,
+    val isRepairingEngine: Boolean = false,
     val updateMessage: String? = null,
     val hasAuthorizedCookies: Boolean = false,
     val cookieStatusMessage: String? = null,
@@ -179,7 +180,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
         super.onCleared()
     }
 
-    private fun initializeEngine() {
+    fun initializeEngine() {
         viewModelScope.launch {
             _uiState.update { it.copy(engineStatus = EngineStatus.Initializing) }
             val result = repository.initializeEngine()
@@ -188,10 +189,11 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                     _uiState.update { it.copy(engineStatus = EngineStatus.Ready(version)) }
                 },
                 onFailure = { err ->
+                    downloadManager.recordErrorCategory("ENGINE_REPAIR_REQUIRED")
                     _uiState.update {
                         it.copy(
                             engineStatus = EngineStatus.Error(
-                                err.message ?: "Download engine failed to initialize"
+                                com.ahmednawaz.vidsaver.domain.YtDlpEngineManager.sanitizeUiEngineError(err.message)
                             )
                         )
                     }
@@ -497,7 +499,8 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
             maxParallel = state.settings.maxParallelDownloads,
             activeCount = state.tasks.count { it.status.isInDownloadingSection },
             completedCount = state.history.size,
-            hasAuthorizedCookies = state.hasAuthorizedCookies
+            hasAuthorizedCookies = state.hasAuthorizedCookies,
+            lastEngineErrorDetail = repository.lastEngineErrorDetail
         )
     }
 
@@ -678,7 +681,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun updateYtDlpEngine() {
-        if (_uiState.value.isUpdatingEngine) return
+        if (_uiState.value.isUpdatingEngine || _uiState.value.isRepairingEngine) return
         viewModelScope.launch {
             _uiState.update {
                 it.copy(isUpdatingEngine = true, updateMessage = "Checking for updates...")
@@ -697,10 +700,60 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                 },
                 onFailure = { err ->
                     downloadManager.recordErrorCategory("ENGINE_UPDATE_ERROR")
+                    val rawMsg = err.message ?: "Check your internet connection"
+                    val uiMsg = if (rawMsg.contains("Wait for", ignoreCase = true)) {
+                        rawMsg
+                    } else {
+                        com.ahmednawaz.vidsaver.domain.YtDlpEngineManager.USER_FRIENDLY_UPDATE_KEEPING_OLD
+                    }
                     _uiState.update {
                         it.copy(
                             isUpdatingEngine = false,
-                            updateMessage = "Update failed: ${err.message ?: "Check your internet connection"}"
+                            updateMessage = uiMsg
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun repairYtDlpEngine() {
+        if (_uiState.value.isRepairingEngine || _uiState.value.isUpdatingEngine) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isRepairingEngine = true,
+                    engineStatus = EngineStatus.Initializing,
+                    updateMessage = "Repairing download engine safely..."
+                )
+            }
+            val result = repository.repairEngine()
+            result.fold(
+                onSuccess = { msg ->
+                    val ver = repository.initializeEngine().getOrNull()
+                    _uiState.update {
+                        it.copy(
+                            isRepairingEngine = false,
+                            engineStatus = EngineStatus.Ready(ver),
+                            updateMessage = msg,
+                            activeError = null,
+                            infoBanner = "Download engine repaired (${ver ?: "ready"})."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    downloadManager.recordErrorCategory("ENGINE_REPAIR_REQUIRED")
+                    val rawMsg = err.message.orEmpty()
+                    val uiMsg = if (rawMsg.contains("Wait for", ignoreCase = true)) {
+                        rawMsg
+                    } else {
+                        com.ahmednawaz.vidsaver.domain.YtDlpEngineManager.USER_FRIENDLY_REPAIR_MESSAGE
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isRepairingEngine = false,
+                            engineStatus = EngineStatus.Error(uiMsg),
+                            updateMessage = uiMsg
                         )
                     }
                 }

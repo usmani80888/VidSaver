@@ -864,8 +864,10 @@ fun ErrorDetailCard(
     canRetry: Boolean,
     suggestUpdate: Boolean,
     suggestAuth: Boolean = false,
+    suggestRepair: Boolean = false,
     onRetry: () -> Unit,
     onOpenUpdater: () -> Unit,
+    onRepairEngine: () -> Unit = onOpenUpdater,
     onDismiss: () -> Unit
 ) {
     GlassCard(
@@ -895,8 +897,16 @@ fun ErrorDetailCard(
                     Icon(Icons.Rounded.Close, "Dismiss", tint = TextSecondary, modifier = Modifier.size(16.dp))
                 }
             }
-            if (canRetry || suggestUpdate || suggestAuth) {
+            if (canRetry || suggestUpdate || suggestAuth || suggestRepair) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (suggestRepair) {
+                        SmallActionPill(
+                            icon = Icons.Rounded.Refresh,
+                            label = "Repair Engine",
+                            color = WarmOrange,
+                            onClick = onRepairEngine
+                        )
+                    }
                     if (canRetry) {
                         SmallActionPill(
                             icon = Icons.Rounded.Refresh,

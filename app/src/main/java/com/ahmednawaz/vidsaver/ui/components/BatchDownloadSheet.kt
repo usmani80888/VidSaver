@@ -20,7 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,7 +87,7 @@ fun BatchDownloadDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.PlaylistAdd, null, tint = accentColor, modifier = Modifier.size(22.dp))
+                        Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null, tint = accentColor, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(8.dp))
                         Column {
                             Text("Batch Download Queue", color = TextPrimary, fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold)
@@ -202,7 +202,7 @@ fun BatchDownloadDialog(
 
                 GradientActionButton(
                     text = if (isRunning) "Processing batch..." else "Queue All Valid Links (${entries.count { it.status == BatchItemStatus.PENDING }})",
-                    icon = Icons.Rounded.PlaylistAdd,
+                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                     enabled = rawInput.isNotBlank() && !isRunning,
                     isLoading = isRunning,
                     colors = listOf(Color(0xFF2563EB), CyanBright, accentColor),

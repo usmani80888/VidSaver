@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -96,6 +98,7 @@ fun ToolsScreen(
     onSetLanguage: (AppLanguage) -> Unit,
     onOpenGuide: () -> Unit,
     onUpdateEngine: () -> Unit,
+    onRepairEngine: () -> Unit = {},
     onImportCookies: (Uri) -> Unit,
     onRemoveCookies: () -> Unit,
     onCopyDiagnostics: () -> Unit,
@@ -702,24 +705,25 @@ fun ToolsScreen(
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
+                        val isError = uiState.engineStatus is EngineStatus.Error
                         Icon(
-                            Icons.Rounded.CheckCircle,
+                            if (isError) Icons.Rounded.Warning else Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = NeonGreen,
+                            tint = if (isError) WarmOrange else NeonGreen,
                             modifier = Modifier.size(18.dp)
                         )
                     }
 
                     Spacer(Modifier.height(6.dp))
-                    val verText = when (val s = uiState.engineStatus) {
-                        is EngineStatus.Ready -> "Version: ${s.version ?: "Installed"} • Active"
-                        is EngineStatus.Initializing -> "Initializing engine..."
-                        is EngineStatus.Error -> "Error: ${s.message}"
+                    val (verText, verColor) = when (val s = uiState.engineStatus) {
+                        is EngineStatus.Ready -> "Version: ${s.version ?: "Installed"} • Active" to NeonGreen
+                        is EngineStatus.Initializing -> "Initializing engine..." to CyanBright
+                        is EngineStatus.Error -> s.message to WarmOrange
                     }
-                    Text(verText, color = NeonGreen, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(verText, color = verColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Instagram, Facebook, and YouTube change their extractors frequently. Update yt-dlp here anytime with one tap — especially if a public Instagram link stops loading.",
+                        text = "Platforms change their extractors frequently. Update yt-dlp here anytime with one tap. If an update was interrupted, Repair Engine safely restores the bundled engine without touching your downloads or cookies.",
                         color = TextSecondary,
                         fontSize = 11.sp,
                         lineHeight = 16.sp
@@ -727,14 +731,17 @@ fun ToolsScreen(
 
                     if (!uiState.updateMessage.isNullOrBlank()) {
                         Spacer(Modifier.height(10.dp))
+                        val isFailureMsg = uiState.updateMessage.contains("failed", ignoreCase = true) ||
+                            uiState.updateMessage.contains("needs repair", ignoreCase = true) ||
+                            uiState.updateMessage.contains("Wait for", ignoreCase = true)
                         Surface(
-                            color = EmeraldSoft,
+                            color = if (isFailureMsg) WarmOrange.copy(alpha = 0.14f) else EmeraldSoft,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = uiState.updateMessage,
-                                color = NeonGreen,
+                                color = if (isFailureMsg) WarmOrange else NeonGreen,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(10.dp)
                             )
@@ -743,28 +750,58 @@ fun ToolsScreen(
 
                     Spacer(Modifier.height(14.dp))
 
-                    OutlinedButton(
-                        onClick = onUpdateEngine,
-                        enabled = !uiState.isUpdatingEngine,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, CyanBright.copy(alpha = 0.65f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CyanBright)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (uiState.isUpdatingEngine) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = CyanBright
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("Updating...", fontSize = 13.sp)
-                        } else {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Update yt-dlp Engine", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        OutlinedButton(
+                            onClick = onUpdateEngine,
+                            enabled = !uiState.isUpdatingEngine && !uiState.isRepairingEngine,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, CyanBright.copy(alpha = 0.65f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CyanBright)
+                        ) {
+                            if (uiState.isUpdatingEngine) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = CyanBright
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Updating...", fontSize = 12.sp, maxLines = 1)
+                            } else {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Update Engine", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = onRepairEngine,
+                            enabled = !uiState.isRepairingEngine && !uiState.isUpdatingEngine,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, WarmOrange.copy(alpha = 0.70f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = WarmOrange)
+                        ) {
+                            if (uiState.isRepairingEngine) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = WarmOrange
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Repairing...", fontSize = 12.sp, maxLines = 1)
+                            } else {
+                                Icon(Icons.Rounded.Build, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Repair Engine", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                            }
                         }
                     }
                 }

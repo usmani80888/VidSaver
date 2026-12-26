@@ -1,4 +1,4 @@
-# VidSpot (English / Urdu) — v1.6.0
+# VidSpot (English / Urdu) — v1.6.1
 
 **VidSpot: Video Downloader** — *Save public videos, reels and MP3 audio in HD. Fast library, offline converter.*
 
@@ -7,25 +7,25 @@ A clean, honest, reliable **Android video, audio & photo downloader** built with
 ## Direct Android APK Downloads
 
 - **64-bit APK (Recommended — Samsung, Infinix, Tecno, Vivo, Oppo, Xiaomi, Pixel):**  
-  [Download VidSpot-1.6.0-arm64-v8a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.0-arm64-v8a.apk)
+  [Download VidSpot-1.6.1-arm64-v8a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.1-arm64-v8a.apk)
 - **32-bit APK (Older Android phones only):**  
-  [Download VidSpot-1.6.0-armeabi-v7a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.0-armeabi-v7a.apk)
+  [Download VidSpot-1.6.1-armeabi-v7a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.1-armeabi-v7a.apk)
 
 > Existing `VidSaver` / `VidSpot` installs update **in place** (`applicationId = com.ahmednawaz.vidsaver` is intentionally preserved). Earlier downloads in `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` remain visible, playable, shareable, and duplicate-protected.
 
 ### How to Install on Android
-1. Download **`VidSpot-1.6.0-arm64-v8a.apk`** (or `armeabi-v7a` for older 32-bit devices).
+1. Download **`VidSpot-1.6.1-arm64-v8a.apk`** (or `armeabi-v7a` for older 32-bit devices).
 2. Open **Files / Downloads** and tap the `.apk` file.
 3. If Android asks for permission, tap **Settings → Install unknown apps → Allow**.
 4. Tap **Install**, open **VidSpot** once, and then tap **Share → VidSpot** from any supported social app.
 
 ## Supported Platforms (Live `yt-dlp 2026.12.12` Matrix)
-- **Home 4 × 2 Grid (Verified + Web Link):**
+- **Home 4 × 2 Grid:**
   - **Row 1:** **Facebook**, **Instagram**, **YouTube**, **TikTok**
-  - **Row 2:** **X (Twitter)**, **Dailymotion**, **Pinterest**, **Web Link** (generic public media fallback)
-- **Generic Public Link Mode:** Any valid public media link supported by `yt-dlp` is attempted honestly as **Web Video** (or its extractor name).
-- **Hidden From Home UI (Anonymous Access Blocked / Login Required):**
-  - **Snapchat:** URL detection, `/@user/spotlight/<id>` normalization, and tests are included, **but** anonymous public Spotlight requests currently return `HTTP 403` with anti-bot challenges, so Snapchat is hidden from the Home grid and excluded from supported claims until anonymous public access passes honestly.
+  - **Row 2:** **X (Twitter)**, **Dailymotion**, **Pinterest**, **Snapchat** *(tile restored per owner request; generic public **Web Links** remain supported in Smart Link Detector & Batch Download)*
+- **Honest Verification Status:**
+  - **Verified in Tested Apps list (`FB, IG, YT, TikTok, X, DM, PIN`):** Passed public-link testing on `yt-dlp 2026.12.12` *(note: YouTube requires a JS runtime on headless servers, passes metadata/20 formats).*
+  - **Snapchat (Unverified — Anonymous Access Blocked):** URL detection, `/@user/spotlight/<id>` normalization, and the Home icon are included, **but** live anonymous tests on `yt-dlp 2026.12.12` return `HTTP Error 403: Forbidden`. Snapchat is **not** claimed as verified in Header/About/Store text pending owner decision.
   - **Vimeo & Reddit:** Detection and accurate `Login Required` classification remain available for authorized `cookies.txt` use, but they are not advertised on the Home grid.
 
 ## Key Features
@@ -42,6 +42,19 @@ A clean, honest, reliable **Android video, audio & photo downloader** built with
 - Earlier `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` items remain readable in Library and are never moved or deleted automatically.
 
 ## Changelog
+### v1.6.1 (`versionCode 10`) — Screenshot Fixes & Engine Self-Heal
+**English:**
+- **FIX 0 — Atomic `yt-dlp` Engine Self-Heal:** Eliminated `yt-dlp.upgrading: The source file doesn't exist` crashes with new pure-Kotlin `YtDlpEngineManager`, `Mutex`-serialized engine init/update/repair (`withEngineUsage`), stale `.upgrading` artifact cleanup, archive verification, `yt-dlp.bak` rollback backup, friendly path-free UI errors (`"Download engine needs repair. Tap Repair Engine."`), redacted diagnostics detail, and an explicit **Repair Engine** button in Converter & Error cards.
+- **FIX 1 — Snapchat Tile Restored (Honest Status):** Restored the recognizable **Snapchat** Canvas tile in slot 8 of the `4 × 2` Home grid with Web Link caption below. Kept Snapchat **out** of verified claims because anonymous `yt-dlp 2026.12.12` probes still return `HTTP Error 403: Forbidden`.
+- **FIX 2 — Bottom Navigation Overlap Fixed:** Constrained `Scaffold` content strictly above the floating bottom navigation & mini-player with `clipToBounds()` and solid navy dock divider so cards/buttons never slide behind or hide under the bar.
+- **FIX 3 — Honest Share-Sheet Text:** Removed guaranteed `"next to WhatsApp"` position claims across English/Urdu `AppStrings`, `GuideSheet`, and `AndroidManifest.xml` comment.
+
+**اردو (خلاصہ):**
+- **`yt-dlp` انجن سیلف ہیل:** `yt-dlp.upgrading` کریش ختم، آٹومیٹک کلین اپ، رول بیک بیک اپ اور محفوظ **Repair Engine** بٹن شامل (ڈاؤن لوڈز/کوکیز محفوظ رہتی ہیں)۔
+- **Snapchat آئیکن بحال:** ہوم گرڈ میں Snapchat آئیکن واپس شامل (ایماندار اسٹیٹس کے ساتھ؛ گمنام ٹیسٹ پر ابھی `HTTP 403` آ رہا ہے)۔
+- **باٹم نیویگیشن اوورلیپ ختم:** ہوم، لائبریری اور کنورٹر اسکرینز کا مواد اب نیچے والے نیویگیشن بار اور منی پلیئر کے اوپر صاف نظر آتا ہے۔
+- **شیئر شیٹ متن درست:** `"WhatsApp کے ساتھ"` کی غیر یقینی عبارت ہٹا کر `"Share Sheet سے VidSpot منتخب کریں"` کر دیا گیا۔
+
 ### v1.6.0 (`versionCode 9`) — Library & Player Pro
 **English:**
 - **Video Player Pro:** Buffered seek bar, `-10s`/`+10s`, `0.5x–2x` speed, fullscreen + rotate, screen lock with unlock pill, Share/Delete/Extract Audio inside player, per-video resume position + `Continue Watching`, `9:16` / `16:9` fit without stretching.

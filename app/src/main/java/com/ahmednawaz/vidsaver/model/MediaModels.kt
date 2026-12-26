@@ -69,8 +69,17 @@ sealed class MediaError(
     val userMessage: String,
     val canRetry: Boolean = true,
     val suggestUpdate: Boolean = false,
-    val suggestAuth: Boolean = false
+    val suggestAuth: Boolean = false,
+    val suggestRepair: Boolean = false
 ) {
+    data class EngineNeedsRepair(val detail: String = "") : MediaError(
+        category = "ENGINE_REPAIR_REQUIRED",
+        userTitle = "Download Engine Needs Repair",
+        userMessage = "Download engine needs repair. Tap Repair Engine.",
+        canRetry = true,
+        suggestRepair = true
+    )
+
     data class PrivateAccount(val detail: String = "") : MediaError(
         category = "PRIVATE_ACCOUNT",
         userTitle = "Private Account",
