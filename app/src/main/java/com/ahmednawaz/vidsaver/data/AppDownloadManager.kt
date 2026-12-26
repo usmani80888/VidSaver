@@ -224,6 +224,11 @@ class AppDownloadManager(
         _history.value = repository.deleteHistoryItem(item)
     }
 
+    fun deleteHistoryItems(items: List<HistoryItem>) {
+        if (items.isEmpty()) return
+        _history.value = repository.deleteHistoryItems(items)
+    }
+
     private fun refreshQueuedMessages() {
         val settings = settingsStore.settings.value
         val onWifi = networkMonitor.isOnWifi.value

@@ -38,8 +38,8 @@ android {
         applicationId = "com.ahmednawaz.vidsaver"
         minSdk = 24
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.5.2"
+        versionCode = 9
+        versionName = "1.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -130,9 +130,10 @@ dependencies {
     // Coil for loading video thumbnails
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    // Media3 ExoPlayer for in-app video preview and playback
+    // Media3 ExoPlayer + MediaSession for in-app video/audio, lock-screen controls, and background playback
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("androidx.media3:media3-session:1.5.1")
 
     // Embedded yt-dlp + Python + FFmpeg runtime for on-device extraction & audio conversion
     implementation("io.github.junkfood02.youtubedl-android:library:$youtubedlAndroid")

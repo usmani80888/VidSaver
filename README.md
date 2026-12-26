@@ -1,20 +1,20 @@
-# VidSpot (English / Urdu) — v1.5.2
+# VidSpot (English / Urdu) — v1.6.0
 
 **VidSpot: Video Downloader** — *Save public videos, reels and MP3 audio in HD. Fast library, offline converter.*
 
-A clean, honest, reliable **Android video, audio & photo downloader** built with **Kotlin, Jetpack Compose, Material 3, Media3 ExoPlayer, youtubedl-android (`yt-dlp 2026.12.12`), and bundled FFmpeg**.
+A clean, honest, reliable **Android video, audio & photo downloader** built with **Kotlin, Jetpack Compose, Material 3, Media3 ExoPlayer + MediaSession, youtubedl-android (`yt-dlp 2026.12.12`), and bundled FFmpeg**.
 
 ## Direct Android APK Downloads
 
 - **64-bit APK (Recommended — Samsung, Infinix, Tecno, Vivo, Oppo, Xiaomi, Pixel):**  
-  [Download VidSpot-1.5.2-arm64-v8a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.5.2-arm64-v8a.apk)
+  [Download VidSpot-1.6.0-arm64-v8a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.0-arm64-v8a.apk)
 - **32-bit APK (Older Android phones only):**  
-  [Download VidSpot-1.5.2-armeabi-v7a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.5.2-armeabi-v7a.apk)
+  [Download VidSpot-1.6.0-armeabi-v7a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.0-armeabi-v7a.apk)
 
 > Existing `VidSaver` / `VidSpot` installs update **in place** (`applicationId = com.ahmednawaz.vidsaver` is intentionally preserved). Earlier downloads in `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` remain visible, playable, shareable, and duplicate-protected.
 
 ### How to Install on Android
-1. Download **`VidSpot-1.5.2-arm64-v8a.apk`** (or `armeabi-v7a` for older 32-bit devices).
+1. Download **`VidSpot-1.6.0-arm64-v8a.apk`** (or `armeabi-v7a` for older 32-bit devices).
 2. Open **Files / Downloads** and tap the `.apk` file.
 3. If Android asks for permission, tap **Settings → Install unknown apps → Allow**.
 4. Tap **Install**, open **VidSpot** once, and then tap **Share → VidSpot** from any supported social app.
@@ -29,22 +29,33 @@ A clean, honest, reliable **Android video, audio & photo downloader** built with
   - **Vimeo & Reddit:** Detection and accurate `Login Required` classification remain available for authorized `cookies.txt` use, but they are not advertised on the Home grid.
 
 ## Key Features
-- **Quick Download + Fly-to-Library Feedback:** Floating `48dp` dark-glass/neon download icon directly on the video preview with real quality/size chip (no scrolling), strict saved-default then `4K/2K/1080p/720p/480p/360p` fallback, double-tap/duplicate guard, curved fly-to-Library animation (respects reduced motion), and clear `1..99` / `99+` Library downloading badge.
-- **Built-In Audio Player + Mini-Player:** Reuses bundled `media3-exoplayer` to play local MP3 & M4A files from `Music/VidSpot`, legacy `Music/VidSaver`, and the offline Converter — with artwork/placeholder, seek bar, `-10s`/`+10s`, previous/next queue navigation, audio focus, headphone-unplug pause, mutual pause with video playback, and a compact mini-player above the bottom navigation.
-- **Original VidSpot Identity:** Location-pin / spot + play triangle + download chevron icon with Android 13+ monochrome themed icon support, dark navy + neon green/cyan glass UI, and zero `PRO` clutter.
-- **Real 2K / 4K Qualities Only:** Shows `2160p (4K)` and `1440p (2K)` strictly when the source stream truly provides them (never fake upscaling).
-- **Photo / Image Downloads:** Saves genuine public image posts to **`Pictures/VidSpot`** via MediaStore.
-- **Optional Rename Before Download:** Sanitized custom filenames with extension preservation and collision handling (`name (1).mp4`).
-- **In-App Guide, Settings & Urdu (RTL):** Quick Guide, Theme Accent picker, starter **English / اردو (`RTL`)** switching, default quality, Wi-Fi-only queue, parallel download limit (1/2/3), and redacted diagnostics.
-- **Reliable Download Manager:** Foreground service with Pause/Resume/Cancel notification controls, duplicate protection across legacy `VidSaver` and new `VidSpot` entries, Library search/sort/platform filters, real storage summary, and offline FFmpeg MP3/M4A converter.
+- **Full Video Player Pro:** Custom dark-navy/neon controls, buffered seek bar, `-10s`/`+10s`, speed (`0.5x–2x`), fullscreen + rotate, screen lock/unlock, Share/Delete/Extract Audio, and per-video resume position (`Continue Watching`).
+- **Audio Player Pro + MediaSession:** Playlist (`Play All`), shuffle, repeat (`Off`/`All`/`One`), playback speed, sleep timer (`Off/10/20/30/60m` countdown), background playback + lock-screen/headset notification controls (`media3-session:1.5.1`), mini-player, and automatic skip for missing/corrupt files.
+- **Library Pro:** Persisted Grid/List toggle, search/filter/sort in both views, Item Details sheet (`Copy Link` / `Copy Description`), Multi-select Share & Delete (exact count + total size), Storage Dashboard (totals, free space, top 3 largest, `VidSaver` vs `VidSpot` vs Custom), and `Continue Watching`.
+- **Ringtone, Wallpaper, Custom Folder & Batch Queue:** Opt-in Ringtone (`WRITE_SETTINGS`), Wallpaper preview (`Home`/`Lock`/`Both`), optional SAF custom download folder (SD card supported), and multi-link Batch Download Queue with duplicate/error isolation.
+- **Quick Download + Fly-to-Library Feedback:** Floating `48dp` download icon directly on the video preview with real quality/size chip (no scrolling), curved fly-to-Library animation, and clear `1..99` / `99+` Library badge.
 
 ## Save Folders
-- **Videos (MP4):** `Movies/VidSpot`
-- **Audio (MP3 / M4A):** `Music/VidSpot`
-- **Photos (JPG / PNG / WebP):** `Pictures/VidSpot`
+- **Videos (MP4):** `Movies/VidSpot` (or your chosen SAF custom folder)
+- **Audio (MP3 / M4A):** `Music/VidSpot` (or your chosen SAF custom folder)
+- **Photos (JPG / PNG / WebP):** `Pictures/VidSpot` (or your chosen SAF custom folder)
 - Earlier `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` items remain readable in Library and are never moved or deleted automatically.
 
 ## Changelog
+### v1.6.0 (`versionCode 9`) — Library & Player Pro
+**English:**
+- **Video Player Pro:** Buffered seek bar, `-10s`/`+10s`, `0.5x–2x` speed, fullscreen + rotate, screen lock with unlock pill, Share/Delete/Extract Audio inside player, per-video resume position + `Continue Watching`, `9:16` / `16:9` fit without stretching.
+- **Audio Player Pro + Playlist:** `Play All`, shuffle, repeat (`Off`/`All`/`One`), `0.5x–2x` speed, sleep timer (`Off/10/20/30/60 min` live countdown), background playback + lock-screen/headset controls via `VidSpotAudioService` (`androidx.media3:media3-session:1.5.1`), and safe skipping of missing/corrupt tracks.
+- **Library Pro:** Persisted Grid/List toggle, Item Details sheet (`Copy Link`, `Copy Description`), multi-select Share & Delete with count/total size confirm, expandable Storage Dashboard (largest files + `VidSaver` vs `VidSpot` vs Custom breakdown).
+- **Ringtone & Wallpaper:** Explicit user-confirmed Ringtone (`WRITE_SETTINGS` requested only on tap with explanation) and Wallpaper preview (`Home`/`Lock`/`Both`, no live wallpaper).
+- **Custom Folder (SAF) & Batch Queue:** Optional Storage Access Framework folder/SD card picker with Reset to Default, plus multi-link Batch Download Queue isolating bad/duplicate links with Queued/Skipped/Failed summary.
+
+**اردو (خلاصہ):**
+- **ویڈیو پلیئر پرو:** بفرڈ سیک بار، `-10s/+10s`، اسپیڈ (`0.5x–2x`)، فل اسکرین/روٹیٹ، اسکرین لاک، پلیئر کے اندر سے شیئر/ڈیلیٹ/آڈیو ایکسٹریکٹ اور `Continue Watching` ریزیوم پوزیشن۔
+- **آڈیو پلیئر پرو:** پلے لسٹ (`Play All`)، شفل، ریپیٹ (`Off/All/One`)، اسپیڈ، سلیپ ٹائمر اور `MediaSession` بیک گراؤنڈ / لاک اسکرین کنٹرولز۔
+- **لائبریری پرو:** گرڈ/لسٹ ٹوگل، آئٹم ڈیٹیلز (`Copy Link/Description`)، ملٹی سلیکٹ شیئر/ڈیلیٹ (تعداد اور کل سائز کے ساتھ) اور اسٹوریج ڈیش بورڈ۔
+- **رنگ ٹون، وال پیپر، کسٹم فولڈر اور بیچ ڈاؤن لوڈ:** اجازت کے ساتھ رنگ ٹون/وال پیپر، ایس ڈی کارڈ / کسٹم SAF فولڈر، اور ایک ساتھ متعدد لنکس کی بیچ ڈاؤن لوڈ قطار۔
+
 ### v1.5.2 (`versionCode 8`) — Quick Download + Library Badge + Audio Player
 - Added floating **`48dp` quick-download button** + compact real quality/size chip (`1080p • 24 MB`) directly on the video preview (duration moved to bottom-left so controls never overlap on 9:16 or 16:9 previews).
 - Added **`QueueScheduler.pickQuickDownloadOption`** prioritizing saved default quality, then highest real `2160p/4K → 1440p/2K → 1080p → 720p → 480p → 360p → lower/original` without inventing qualities or silently downgrading large files.

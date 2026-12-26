@@ -4,12 +4,14 @@ import com.ahmednawaz.vidsaver.model.HistoryItem
 import com.ahmednawaz.vidsaver.model.LibraryPlatformFilter
 import com.ahmednawaz.vidsaver.model.LibrarySort
 import com.ahmednawaz.vidsaver.model.MediaType
+import com.ahmednawaz.vidsaver.model.MultiSelectSummary
 import com.ahmednawaz.vidsaver.model.Platform
+import com.ahmednawaz.vidsaver.model.StorageDashboard
 import com.ahmednawaz.vidsaver.model.StorageSummary
 
 /**
  * Pure-Kotlin query engine for Library search, platform/media filter chips, sort ordering,
- * and real storage summary calculations including photos.
+ * multi-select summary, Continue Watching, and Storage Dashboard calculations.
  */
 object LibraryQueryEngine {
 
@@ -88,5 +90,68 @@ object LibraryQueryEngine {
             photoBytes = photoBytes,
             deviceFreeBytes = deviceFreeBytes?.takeIf { it >= 0L }
         )
+    }
+
+    fun computeStorageDashboard(items: List<HistoryItem>, deviceFreeBytes: Long?): StorageDashboard {
+        val summary = computeStorageSummary(items, deviceFreeBytes)
+        val largest = items.sortedByDescending { it.sizeBytes }.take(3)
+        var vidSpotCount = 0
+        var vidSpotBytes = 0L
+        var legacyCount = 0
+        var legacyBytes = 0L
+        var customCount = 0
+        var customBytes = 0L
+
+        items.forEach { item ->
+            val sz = item.sizeBytes.coerceAtLeast(0L)
+            when (BatchDownloadPlanner.resolveFolderCategory(item.localPath)) {
+                "VIDSAVER" -> {
+                    legacyCount++
+                    legacyBytes += sz
+                }
+                "VIDSPOT" -> {
+                    vidSpotCount++
+                    vidSpotBytes += sz
+                }
+                else -> {
+                    customCount++
+                    customBytes += sz
+                }
+            }
+        }
+
+        return StorageDashboard(
+            summary = summary,
+            largestFiles = largest,
+            vidSpotCount = vidSpotCount,
+            vidSpotBytes = vidSpotBytes,
+            legacyVidSaverCount = legacyCount,
+            legacyVidSaverBytes = legacyBytes,
+            customOrOtherCount = customCount,
+            customOrOtherBytes = customBytes
+        )
+    }
+
+    fun computeMultiSelectSummary(items: List<HistoryItem>, selectedIds: Set<String>): MultiSelectSummary {
+        val matched = items.filter { it.id in selectedIds }
+        return MultiSelectSummary(
+            count = matched.size,
+            totalBytes = matched.sumOf { it.sizeBytes.coerceAtLeast(0L) }
+        )
+    }
+
+    /**
+     * Returns only completed videos that have a real saved resume position (> 5s and < 95%).
+     */
+    fun computeContinueWatching(
+        items: List<HistoryItem>,
+        resumePositions: Map<String, Long>
+    ): List<Pair<HistoryItem, Long>> {
+        return items.mapNotNull { item ->
+            if (item.mediaType != MediaType.VIDEO) return@mapNotNull null
+            val saved = resumePositions[item.mediaUriString] ?: return@mapNotNull null
+            val resolved = VideoPlayerLogic.resolveResumePosition(saved, item.durationSeconds * 1000L)
+            if (resolved >= VideoPlayerLogic.MIN_RESUME_POSITION_MS) item to resolved else null
+        }.sortedByDescending { it.first.timestampMillis }
     }
 }

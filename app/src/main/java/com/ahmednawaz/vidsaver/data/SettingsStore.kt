@@ -4,13 +4,15 @@ import android.content.Context
 import com.ahmednawaz.vidsaver.model.AppLanguage
 import com.ahmednawaz.vidsaver.model.DefaultQuality
 import com.ahmednawaz.vidsaver.model.DownloadSettings
+import com.ahmednawaz.vidsaver.model.LibraryViewMode
 import com.ahmednawaz.vidsaver.model.ThemeAccent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Lightweight SharedPreferences store for persistent Download, Theme Accent, and Language Settings.
+ * Lightweight SharedPreferences store for persistent Download, Theme Accent, Language,
+ * Library View Mode, and optional SAF Custom Folder settings.
  */
 class SettingsStore(context: Context) {
 
@@ -45,6 +47,24 @@ class SettingsStore(context: Context) {
         _settings.value = _settings.value.copy(language = language)
     }
 
+    fun setLibraryViewMode(mode: LibraryViewMode) {
+        prefs.edit().putString(KEY_LIBRARY_VIEW_MODE, mode.name).apply()
+        _settings.value = _settings.value.copy(libraryViewMode = mode)
+    }
+
+    fun setCustomFolder(uriString: String?, displayLabel: String?) {
+        val cleanUri = uriString?.takeIf { it.isNotBlank() }
+        val cleanLabel = displayLabel?.takeIf { it.isNotBlank() }
+        prefs.edit()
+            .putString(KEY_CUSTOM_FOLDER_URI, cleanUri)
+            .putString(KEY_CUSTOM_FOLDER_LABEL, cleanLabel)
+            .apply()
+        _settings.value = _settings.value.copy(
+            customFolderUri = cleanUri,
+            customFolderLabel = cleanLabel
+        )
+    }
+
     private fun readSettings(): DownloadSettings {
         val qualityName = prefs.getString(KEY_DEFAULT_QUALITY, DefaultQuality.BEST.name)
         val quality = runCatching { DefaultQuality.valueOf(qualityName ?: DefaultQuality.BEST.name) }
@@ -57,13 +77,21 @@ class SettingsStore(context: Context) {
         val langName = prefs.getString(KEY_LANGUAGE, AppLanguage.ENGLISH.name)
         val lang = runCatching { AppLanguage.valueOf(langName ?: AppLanguage.ENGLISH.name) }
             .getOrDefault(AppLanguage.ENGLISH)
+        val viewModeName = prefs.getString(KEY_LIBRARY_VIEW_MODE, LibraryViewMode.LIST.name)
+        val viewMode = runCatching { LibraryViewMode.valueOf(viewModeName ?: LibraryViewMode.LIST.name) }
+            .getOrDefault(LibraryViewMode.LIST)
+        val customUri = prefs.getString(KEY_CUSTOM_FOLDER_URI, null)?.takeIf { it.isNotBlank() }
+        val customLabel = prefs.getString(KEY_CUSTOM_FOLDER_LABEL, null)?.takeIf { it.isNotBlank() }
 
         return DownloadSettings(
             defaultQuality = quality,
             wifiOnly = wifiOnly,
             maxParallelDownloads = maxParallel,
             themeAccent = accent,
-            language = lang
+            language = lang,
+            libraryViewMode = viewMode,
+            customFolderUri = customUri,
+            customFolderLabel = customLabel
         )
     }
 
@@ -74,5 +102,8 @@ class SettingsStore(context: Context) {
         private const val KEY_MAX_PARALLEL = "max_parallel"
         private const val KEY_THEME_ACCENT = "theme_accent"
         private const val KEY_LANGUAGE = "app_language"
+        private const val KEY_LIBRARY_VIEW_MODE = "library_view_mode"
+        private const val KEY_CUSTOM_FOLDER_URI = "custom_folder_uri"
+        private const val KEY_CUSTOM_FOLDER_LABEL = "custom_folder_label"
     }
 }

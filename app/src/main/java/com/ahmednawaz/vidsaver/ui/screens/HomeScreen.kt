@@ -136,6 +136,7 @@ fun HomeScreen(
     onPreviewVideo: (String, String) -> Unit,
     onOpenConverterTab: () -> Unit,
     onOpenGuide: () -> Unit,
+    onOpenBatch: () -> Unit = {},
     onDismissBanner: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
@@ -313,6 +314,27 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = onFetchClick
                     )
+
+                    Spacer(Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onOpenBatch)
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Link, null, tint = CyanBright, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "Batch Download — Paste Multiple Links",
+                            color = CyanBright,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }

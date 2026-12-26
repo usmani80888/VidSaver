@@ -99,7 +99,9 @@ fun ToolsScreen(
     onImportCookies: (Uri) -> Unit,
     onRemoveCookies: () -> Unit,
     onCopyDiagnostics: () -> Unit,
-    onPlayConvertedAudio: (com.ahmednawaz.vidsaver.model.HistoryItem) -> Unit = {}
+    onPlayConvertedAudio: (com.ahmednawaz.vidsaver.model.HistoryItem) -> Unit = {},
+    onPickCustomFolder: () -> Unit = {},
+    onResetCustomFolder: () -> Unit = {}
 ) {
     var selectedBitrate by remember { mutableIntStateOf(320) }
     var selectedExt by remember { mutableStateOf("mp3") }
@@ -500,6 +502,74 @@ fun ToolsScreen(
                                 }
                             }
                         }
+                    }
+
+                    // Optional Custom Download Folder (SAF / SD card)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Save Location (Optional Custom Folder / SD Card)",
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        val customLabel = uiState.settings.customFolderLabel
+                        Surface(
+                            color = SurfaceElevated,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, BorderSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                AboutMetaRow(
+                                    "Videos",
+                                    com.ahmednawaz.vidsaver.domain.BatchDownloadPlanner.describeDestination(
+                                        com.ahmednawaz.vidsaver.model.MediaType.VIDEO,
+                                        customLabel
+                                    )
+                                )
+                                AboutMetaRow(
+                                    "Audio",
+                                    com.ahmednawaz.vidsaver.domain.BatchDownloadPlanner.describeDestination(
+                                        com.ahmednawaz.vidsaver.model.MediaType.AUDIO,
+                                        customLabel
+                                    )
+                                )
+                                AboutMetaRow(
+                                    "Photos",
+                                    com.ahmednawaz.vidsaver.domain.BatchDownloadPlanner.describeDestination(
+                                        com.ahmednawaz.vidsaver.model.MediaType.PHOTO,
+                                        customLabel
+                                    )
+                                )
+                            }
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = onPickCustomFolder,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, CyanBright.copy(alpha = 0.6f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = CyanBright)
+                            ) {
+                                Text(if (customLabel != null) "Change Folder" else "Choose Folder", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                            if (customLabel != null) {
+                                OutlinedButton(
+                                    onClick = onResetCustomFolder,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, BorderSubtle),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary)
+                                ) {
+                                    Text("Reset Default", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                        Text(
+                            text = "Existing files are never moved automatically. Default VidSpot folders remain active unless you choose a custom folder.",
+                            color = TextSecondary.copy(alpha = 0.85f),
+                            fontSize = 9.5.sp,
+                            lineHeight = 13.5.sp
+                        )
                     }
 
                     // Theme Accent (dark navy base preserved)

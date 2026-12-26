@@ -39,6 +39,17 @@ object LinkDetector {
         return match.value.trimEnd('.', ',', ';', '!', '?', ')', ']', '}')
     }
 
+    /**
+     * Extracts all HTTP/HTTPS URLs from multi-line text or shared captions.
+     */
+    fun extractAllUrls(rawText: String?): List<String> {
+        if (rawText.isNullOrBlank()) return emptyList()
+        return urlRegex.findAll(rawText)
+            .map { it.value.trimEnd('.', ',', ';', '!', '?', ')', ']', '}') }
+            .filter { it.isNotBlank() }
+            .toList()
+    }
+
     fun detectPlatform(url: String?): Platform {
         if (url.isNullOrBlank()) return Platform.UNKNOWN
         val host = runCatching { URI(url.trim()).host?.lowercase().orEmpty() }.getOrDefault("")

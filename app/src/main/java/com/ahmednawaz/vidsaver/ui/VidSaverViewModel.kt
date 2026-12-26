@@ -11,13 +11,17 @@ import com.ahmednawaz.vidsaver.BuildConfig
 import com.ahmednawaz.vidsaver.VidSaverApp
 import com.ahmednawaz.vidsaver.data.VidSpotAudioController
 import com.ahmednawaz.vidsaver.domain.AudioPlayerState
+import com.ahmednawaz.vidsaver.domain.BatchDownloadPlanner
 import com.ahmednawaz.vidsaver.domain.DuplicateDetector
 import com.ahmednawaz.vidsaver.domain.DuplicateMatch
 import com.ahmednawaz.vidsaver.domain.EngineDiagnostics
 import com.ahmednawaz.vidsaver.domain.InstagramEmbedExtractor
 import com.ahmednawaz.vidsaver.domain.LinkDetector
+import com.ahmednawaz.vidsaver.domain.QueueScheduler
 import com.ahmednawaz.vidsaver.model.AppLanguage
 import com.ahmednawaz.vidsaver.model.AppTab
+import com.ahmednawaz.vidsaver.model.BatchEntry
+import com.ahmednawaz.vidsaver.model.BatchItemStatus
 import com.ahmednawaz.vidsaver.model.DefaultQuality
 import com.ahmednawaz.vidsaver.model.DownloadOption
 import com.ahmednawaz.vidsaver.model.DownloadSettings
@@ -25,6 +29,7 @@ import com.ahmednawaz.vidsaver.model.DownloadTask
 import com.ahmednawaz.vidsaver.model.DuplicatePrompt
 import com.ahmednawaz.vidsaver.model.EngineStatus
 import com.ahmednawaz.vidsaver.model.HistoryItem
+import com.ahmednawaz.vidsaver.model.LibraryViewMode
 import com.ahmednawaz.vidsaver.model.MediaError
 import com.ahmednawaz.vidsaver.model.MediaException
 import com.ahmednawaz.vidsaver.model.MediaInfoState
@@ -58,12 +63,17 @@ data class VidSaverUiState(
     val tasks: List<DownloadTask> = emptyList(),
     val activeDownloadCount: Int = 0,
     val history: List<HistoryItem> = emptyList(),
+    val resumePositions: Map<String, Long> = emptyMap(),
     val deviceFreeBytes: Long? = null,
     val settings: DownloadSettings = DownloadSettings(),
     val isOnWifi: Boolean = true,
     val lastErrorCategory: String? = null,
     val pendingDuplicate: DuplicatePrompt? = null,
     val quickDownloadedKeys: Set<String> = emptySet(),
+    val isBatchDialogOpen: Boolean = false,
+    val batchInput: String = "",
+    val batchEntries: List<BatchEntry> = emptyList(),
+    val isBatchRunning: Boolean = false,
     val isGuideOpen: Boolean = false,
     val shouldRequestNotificationPermission: Boolean = false,
     val isUpdatingEngine: Boolean = false,
@@ -77,6 +87,7 @@ data class VidSaverUiState(
     val lastConvertedItem: HistoryItem? = null,
     val previewPlayerTitle: String? = null,
     val previewPlayerUri: String? = null,
+    val previewPlayerItem: HistoryItem? = null,
     val audioState: AudioPlayerState = AudioPlayerState()
 )
 
@@ -87,12 +98,14 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     private val downloadManager = app.downloadManager
     private val settingsStore = app.settingsStore
     private val networkMonitor = app.networkMonitor
+    private val progressStore = app.playbackProgressStore
     private val audioController = VidSpotAudioController(application)
 
     private val _uiState = MutableStateFlow(VidSaverUiState())
     val uiState: StateFlow<VidSaverUiState> = _uiState.asStateFlow()
 
     private var fetchJob: Job? = null
+    private var batchJob: Job? = null
     private var transientBannerJob: Job? = null
     private var lastAutoDetectedClipboardUrl: String? = null
     private var notificationPromptedThisSession = false
@@ -104,6 +117,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                 tasks = downloadManager.tasks.value,
                 activeDownloadCount = downloadManager.activeDownloadCount.value,
                 history = downloadManager.history.value,
+                resumePositions = progressStore.positions.value,
                 deviceFreeBytes = readDeviceFreeBytes(),
                 settings = settingsStore.settings.value,
                 isOnWifi = networkMonitor.isOnWifi.value,
@@ -129,6 +143,11 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(history = history, deviceFreeBytes = readDeviceFreeBytes())
                 }
+            }
+        }
+        viewModelScope.launch {
+            progressStore.positions.collect { positions ->
+                _uiState.update { it.copy(resumePositions = positions) }
             }
         }
         viewModelScope.launch {
@@ -238,7 +257,12 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun handleSharedText(rawText: String?) {
-        val extracted = LinkDetector.extractUrl(rawText) ?: return
+        val allUrls = LinkDetector.extractAllUrls(rawText)
+        if (allUrls.size >= 2) {
+            openBatchDialog(rawText.orEmpty())
+            return
+        }
+        val extracted = allUrls.firstOrNull() ?: return
         val platform = LinkDetector.detectPlatform(extracted)
         val kind = LinkDetector.detectContentKind(extracted, platform)
         lastAutoDetectedClipboardUrl = extracted
@@ -536,13 +560,121 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun deleteHistoryItem(item: HistoryItem) {
-        if (_uiState.value.audioState.currentItem?.id == item.id) {
-            audioController.close()
-        }
-        if (_uiState.value.lastConvertedItem?.id == item.id) {
-            _uiState.update { it.copy(lastConvertedItem = null) }
-        }
+        if (_uiState.value.audioState.currentItem?.id == item.id) audioController.close()
+        if (_uiState.value.lastConvertedItem?.id == item.id) _uiState.update { it.copy(lastConvertedItem = null) }
+        progressStore.clear(item.mediaUriString)
         downloadManager.deleteHistoryItem(item)
+    }
+
+    fun deleteHistoryItems(items: List<HistoryItem>) {
+        if (items.isEmpty()) return
+        val ids = items.map { it.id }.toSet()
+        if (_uiState.value.audioState.currentItem?.id in ids) audioController.close()
+        if (_uiState.value.lastConvertedItem?.id in ids) _uiState.update { it.copy(lastConvertedItem = null) }
+        items.forEach { progressStore.clear(it.mediaUriString) }
+        downloadManager.deleteHistoryItems(items)
+    }
+
+    fun setLibraryViewMode(mode: LibraryViewMode) = settingsStore.setLibraryViewMode(mode)
+
+    fun setCustomFolder(uriString: String?, displayLabel: String?) =
+        settingsStore.setCustomFolder(uriString, displayLabel)
+
+    fun saveVideoResumePosition(uri: String, positionMs: Long, durationMs: Long) {
+        progressStore.saveOrClear(uri, positionMs, durationMs)
+    }
+
+    fun getVideoResumePosition(uri: String): Long = progressStore.getPosition(uri) ?: 0L
+
+    // Batch Download Queue
+    fun openBatchDialog(initialText: String = "") {
+        val entries = BatchDownloadPlanner.parseEntries(initialText)
+        _uiState.update {
+            it.copy(
+                isBatchDialogOpen = true,
+                batchInput = initialText,
+                batchEntries = entries
+            )
+        }
+    }
+
+    fun closeBatchDialog() {
+        _uiState.update { it.copy(isBatchDialogOpen = false) }
+    }
+
+    fun onBatchInputChange(text: String) {
+        if (_uiState.value.isBatchRunning) return
+        _uiState.update {
+            it.copy(
+                batchInput = text,
+                batchEntries = BatchDownloadPlanner.parseEntries(text)
+            )
+        }
+    }
+
+    fun startBatchDownload() {
+        if (_uiState.value.isBatchRunning) return
+        val initialEntries = BatchDownloadPlanner.parseEntries(_uiState.value.batchInput)
+        if (initialEntries.isEmpty()) return
+        batchJob?.cancel()
+        batchJob = viewModelScope.launch {
+            _uiState.update { it.copy(isBatchRunning = true, batchEntries = initialEntries) }
+            val working = initialEntries.toMutableList()
+            val defaultQuality = _uiState.value.settings.defaultQuality
+
+            for (i in working.indices) {
+                val entry = working[i]
+                if (entry.status != BatchItemStatus.PENDING) continue
+
+                working[i] = entry.copy(status = BatchItemStatus.FETCHING, detail = "Fetching metadata...")
+                _uiState.update { it.copy(batchEntries = working.toList()) }
+
+                val fetchResult = repository.fetchMediaInfo(entry.url)
+                fetchResult.fold(
+                    onSuccess = { info ->
+                        val opt = QueueScheduler.pickQuickDownloadOption(
+                            defaultQuality = defaultQuality,
+                            videoOptions = info.videoOptions,
+                            audioOptions = info.audioOptions
+                        ) ?: info.photoOptions.firstOrNull()
+
+                        if (opt == null) {
+                            working[i] = entry.copy(
+                                status = BatchItemStatus.FAILED,
+                                detail = "No downloadable formats found"
+                            )
+                        } else if (downloadManager.findDuplicate(info, opt) != null) {
+                            working[i] = entry.copy(
+                                status = BatchItemStatus.DUPLICATE_SKIPPED,
+                                detail = "Already in Library or queue (${opt.qualityTag})"
+                            )
+                        } else {
+                            if (!notificationPromptedThisSession && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notificationPromptedThisSession = true
+                                _uiState.update { it.copy(shouldRequestNotificationPermission = true) }
+                            }
+                            downloadManager.enqueue(info, opt)
+                            working[i] = entry.copy(
+                                status = BatchItemStatus.QUEUED,
+                                detail = "Queued ${info.platform.displayName} • ${opt.qualityTag}"
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        val classified = (err as? MediaException)?.mediaError
+                            ?: InstagramEmbedExtractor.classifyError(err.message, entry.platform)
+                        downloadManager.recordErrorCategory(classified.category)
+                        working[i] = entry.copy(
+                            status = BatchItemStatus.FAILED,
+                            detail = classified.userTitle
+                        )
+                    }
+                )
+                _uiState.update { it.copy(batchEntries = working.toList()) }
+            }
+
+            _uiState.update { it.copy(isBatchRunning = false) }
+        }
     }
 
     fun updateYtDlpEngine() {
@@ -611,19 +743,41 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Video & Audio mutual exclusion: never play both at the same time.
-    fun openPreviewPlayer(title: String, uri: String) {
+    fun openPreviewPlayer(title: String, uri: String, historyItem: HistoryItem? = null) {
         audioController.pauseForVideo()
-        _uiState.update { it.copy(previewPlayerTitle = title, previewPlayerUri = uri) }
+        _uiState.update {
+            it.copy(
+                previewPlayerTitle = title,
+                previewPlayerUri = uri,
+                previewPlayerItem = historyItem
+            )
+        }
     }
 
     fun closePreviewPlayer() {
-        _uiState.update { it.copy(previewPlayerTitle = null, previewPlayerUri = null) }
+        _uiState.update {
+            it.copy(
+                previewPlayerTitle = null,
+                previewPlayerUri = null,
+                previewPlayerItem = null
+            )
+        }
     }
 
     fun openAudioItem(item: HistoryItem) {
         closePreviewPlayer()
         audioController.openTrack(_uiState.value.history, item)
     }
+
+    fun playAllAudio(shuffle: Boolean = false) {
+        closePreviewPlayer()
+        audioController.playAll(_uiState.value.history, shuffle = shuffle)
+    }
+
+    fun toggleAudioShuffle() = audioController.toggleShuffle()
+    fun cycleAudioRepeat() = audioController.cycleRepeatMode()
+    fun setAudioSpeed(speed: Float) = audioController.setPlaybackSpeed(speed)
+    fun setAudioSleepTimerMinutes(minutes: Int) = audioController.setSleepTimerMinutes(minutes)
 
     fun toggleAudioPlayPause() {
         if (!_uiState.value.audioState.isPlaying) {

@@ -38,7 +38,9 @@ class HistoryStore(context: Context) {
                             localPath = obj.optString("localPath"),
                             thumbnailUrl = obj.optString("thumbnailUrl").takeIf { it.isNotBlank() },
                             timestampMillis = obj.optLong("timestampMillis", 0L),
-                            uploader = obj.optString("uploader", "")
+                            uploader = obj.optString("uploader", ""),
+                            description = obj.optString("description", ""),
+                            durationSeconds = obj.optLong("durationSeconds", 0L)
                         )
                     )
                 }
@@ -54,6 +56,12 @@ class HistoryStore(context: Context) {
 
     fun remove(id: String): List<HistoryItem> = synchronized(lock) {
         val updated = loadAll().filterNot { it.id == id }
+        persist(updated)
+        updated
+    }
+
+    fun removeMultiple(ids: Set<String>): List<HistoryItem> = synchronized(lock) {
+        val updated = loadAll().filterNot { it.id in ids }
         persist(updated)
         updated
     }
@@ -76,6 +84,8 @@ class HistoryStore(context: Context) {
                     put("thumbnailUrl", item.thumbnailUrl.orEmpty())
                     put("timestampMillis", item.timestampMillis)
                     put("uploader", item.uploader)
+                    put("description", item.description)
+                    put("durationSeconds", item.durationSeconds)
                 }
             )
         }

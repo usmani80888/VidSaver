@@ -6,6 +6,7 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.ahmednawaz.vidsaver.model.MediaType
 import java.io.File
@@ -27,7 +28,9 @@ object MediaStoreSaver {
         sourceFile: File,
         displayTitle: String,
         extension: String,
-        mediaType: MediaType
+        mediaType: MediaType,
+        customTreeUriString: String? = null,
+        customFolderLabel: String? = null
     ): SavedMedia {
         val safeBase = sanitizeCustomBaseName(displayTitle, fallback = "VidSpot_${System.currentTimeMillis()}")
         val cleanExt = extension.lowercase().trimStart('.')
@@ -42,6 +45,19 @@ object MediaStoreSaver {
             "webp" -> "image/webp"
             "webm" -> if (mediaType == MediaType.AUDIO) "audio/webm" else "video/webm"
             else -> if (mediaType == MediaType.PHOTO) "image/jpeg" else "video/mp4"
+        }
+
+        // Optional user-selected Storage Access Framework folder (supports SD card where Android allows).
+        if (!customTreeUriString.isNullOrBlank()) {
+            return saveToCustomSafFolder(
+                context = context,
+                sourceFile = sourceFile,
+                baseName = safeBase,
+                extension = cleanExt,
+                mimeType = mimeType,
+                treeUri = Uri.parse(customTreeUriString),
+                folderLabel = customFolderLabel
+            )
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -121,6 +137,62 @@ object MediaStoreSaver {
                 sizeBytes = targetFile.length()
             )
         }
+    }
+
+    private fun saveToCustomSafFolder(
+        context: Context,
+        sourceFile: File,
+        baseName: String,
+        extension: String,
+        mimeType: String,
+        treeUri: Uri,
+        folderLabel: String?
+    ): SavedMedia {
+        val resolver = context.contentResolver
+        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+
+        // Query existing names inside the chosen SAF folder to resolve collisions cleanly
+        val existingNames = runCatching {
+            val names = mutableSetOf<String>()
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+            resolver.query(
+                childrenUri,
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    cursor.getString(0)?.let(names::add)
+                }
+            }
+            names
+        }.getOrDefault(emptySet())
+
+        val fileName = resolveCollisionName(baseName, extension, existingNames)
+        val createdUri = DocumentsContract.createDocument(resolver, parentDocUri, mimeType, fileName)
+            ?: throw IllegalStateException(
+                "Could not save to the custom folder. It may have been removed or revoked — reset it in Converter → Settings."
+            )
+
+        try {
+            resolver.openOutputStream(createdUri)?.use { out ->
+                FileInputStream(sourceFile).use { input ->
+                    input.copyTo(out, bufferSize = 64 * 1024)
+                }
+            } ?: throw IllegalStateException("Could not open custom folder output stream.")
+        } catch (e: Exception) {
+            runCatching { DocumentsContract.deleteDocument(resolver, createdUri) }
+            throw e
+        }
+
+        val label = folderLabel?.takeIf { it.isNotBlank() } ?: "Custom Folder"
+        return SavedMedia(
+            uri = createdUri,
+            path = "$label/$fileName",
+            sizeBytes = sourceFile.length()
+        )
     }
 
     private fun queryExistingNames(context: Context, collection: Uri, relativeDir: String): Set<String> {

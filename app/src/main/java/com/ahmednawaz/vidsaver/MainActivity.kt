@@ -87,15 +87,21 @@ import com.ahmednawaz.vidsaver.domain.LibraryBadgeFormatter
 import com.ahmednawaz.vidsaver.model.AppLanguage
 import com.ahmednawaz.vidsaver.model.AppTab
 import com.ahmednawaz.vidsaver.model.HistoryItem
+import android.provider.Settings
+import com.ahmednawaz.vidsaver.data.SystemMediaActions
 import com.ahmednawaz.vidsaver.model.MediaType
 import com.ahmednawaz.vidsaver.ui.QuickDownloadResult
 import com.ahmednawaz.vidsaver.ui.VidSaverViewModel
 import com.ahmednawaz.vidsaver.ui.components.AudioMiniPlayerBar
+import com.ahmednawaz.vidsaver.ui.components.BatchDownloadDialog
 import com.ahmednawaz.vidsaver.ui.components.DuplicateDownloadDialog
 import com.ahmednawaz.vidsaver.ui.components.FlyToLibraryEvent
 import com.ahmednawaz.vidsaver.ui.components.FullAudioPlayerDialog
+import com.ahmednawaz.vidsaver.ui.components.LibraryItemDetailsDialog
 import com.ahmednawaz.vidsaver.ui.components.QuickDownloadFlightOverlay
+import com.ahmednawaz.vidsaver.ui.components.RingtoneConfirmDialog
 import com.ahmednawaz.vidsaver.ui.components.VideoPreviewDialog
+import com.ahmednawaz.vidsaver.ui.components.WallpaperPreviewDialog
 import com.ahmednawaz.vidsaver.ui.components.isReducedMotionEnabled
 import com.ahmednawaz.vidsaver.ui.screens.DownloadsScreen
 import com.ahmednawaz.vidsaver.ui.screens.GuideDialog
@@ -119,6 +125,28 @@ class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* Downloads continue fully regardless of grant/deny */ }
+
+    private val customFolderLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { contentResolver.takePersistableUriPermission(treeUri, flags) }
+            val label = treeUri.lastPathSegment?.substringAfter(':')?.ifBlank { "Custom Folder" } ?: "Custom Folder"
+            viewModel.setCustomFolder(treeUri.toString(), label)
+            Toast.makeText(this, "Save folder set to $label", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val writeSettingsLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (SystemMediaActions.canWriteSystemSettings(this)) {
+            Toast.makeText(this, "Permission granted — tap Set Ringtone again to confirm", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, "Permission denied — VidSpot keeps working normally", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -154,6 +182,9 @@ class MainActivity : ComponentActivity() {
                     var flyEvent by remember { mutableStateOf<FlyToLibraryEvent?>(null) }
                     var flightSeq by remember { mutableLongStateOf(0L) }
                     var badgePulseSeq by remember { mutableLongStateOf(0L) }
+                    var detailsItem by remember { mutableStateOf<HistoryItem?>(null) }
+                    var ringtoneItem by remember { mutableStateOf<HistoryItem?>(null) }
+                    var wallpaperItem by remember { mutableStateOf<HistoryItem?>(null) }
 
                     LaunchedEffect(uiState.audioState.errorMessage) {
                         val msg = uiState.audioState.errorMessage
@@ -292,9 +323,10 @@ class MainActivity : ComponentActivity() {
                                             }
                                         },
                                         onQuickButtonPositioned = { quickButtonCenter = it },
-                                        onPreviewVideo = viewModel::openPreviewPlayer,
+                                        onPreviewVideo = { title, uri -> viewModel.openPreviewPlayer(title, uri) },
                                         onOpenConverterTab = { viewModel.selectTab(AppTab.TOOLS) },
                                         onOpenGuide = viewModel::openGuide,
+                                        onOpenBatch = { viewModel.openBatchDialog() },
                                         onDismissBanner = viewModel::clearBanner
                                     )
 
@@ -302,15 +334,22 @@ class MainActivity : ComponentActivity() {
                                         tasks = uiState.tasks,
                                         history = uiState.history,
                                         deviceFreeBytes = uiState.deviceFreeBytes,
+                                        resumePositions = uiState.resumePositions,
+                                        viewMode = uiState.settings.libraryViewMode,
+                                        customFolderLabel = uiState.settings.customFolderLabel,
                                         bottomContentPadding = listBottomPad,
+                                        onSetViewMode = viewModel::setLibraryViewMode,
                                         onPauseTask = viewModel::pauseTask,
                                         onResumeTask = viewModel::resumeTask,
                                         onCancelTask = viewModel::cancelTask,
                                         onRetryTask = viewModel::retryTask,
                                         onRemoveTask = viewModel::removeTask,
                                         onPlay = ::openHistoryItem,
+                                        onPlayAllAudio = { viewModel.playAllAudio(shuffle = false) },
+                                        onShowDetails = { detailsItem = it },
                                         onOpenExternal = ::openExternalHistoryItem,
                                         onShare = ::shareHistoryItem,
+                                        onShareMultiple = ::shareMultipleHistoryItems,
                                         onConvertToAudio = { item ->
                                             viewModel.selectTab(AppTab.TOOLS)
                                             viewModel.convertVideoUriToAudio(
@@ -320,7 +359,8 @@ class MainActivity : ComponentActivity() {
                                                 extension = "mp3"
                                             )
                                         },
-                                        onDelete = viewModel::deleteHistoryItem
+                                        onDelete = viewModel::deleteHistoryItem,
+                                        onDeleteMultiple = viewModel::deleteHistoryItems
                                     )
 
                                     AppTab.TOOLS -> ToolsScreen(
@@ -344,7 +384,12 @@ class MainActivity : ComponentActivity() {
                                         onImportCookies = viewModel::importAuthorizedCookies,
                                         onRemoveCookies = viewModel::removeAuthorizedCookies,
                                         onCopyDiagnostics = ::copyDiagnosticsToClipboard,
-                                        onPlayConvertedAudio = viewModel::openAudioItem
+                                        onPlayConvertedAudio = viewModel::openAudioItem,
+                                        onPickCustomFolder = { customFolderLauncher.launch(null) },
+                                        onResetCustomFolder = {
+                                            viewModel.setCustomFolder(null, null)
+                                            Toast.makeText(this@MainActivity, "Reset to default VidSpot folders", Toast.LENGTH_SHORT).show()
+                                        }
                                     )
                                 }
                             }
@@ -362,6 +407,18 @@ class MainActivity : ComponentActivity() {
                                 badgePulseSeq += 1L
                             }
                         )
+
+                        if (uiState.isBatchDialogOpen) {
+                            BatchDownloadDialog(
+                                rawInput = uiState.batchInput,
+                                entries = uiState.batchEntries,
+                                isRunning = uiState.isBatchRunning,
+                                accentColor = accentColor,
+                                onInputChange = viewModel::onBatchInputChange,
+                                onStartBatch = viewModel::startBatchDownload,
+                                onDismiss = viewModel::closeBatchDialog
+                            )
+                        }
 
                         if (uiState.isGuideOpen) {
                             GuideDialog(
@@ -383,6 +440,69 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        detailsItem?.let { item ->
+                            LibraryItemDetailsDialog(
+                                item = item,
+                                onCopyText = ::copyPlainText,
+                                onSetRingtone = { ringtoneItem = it },
+                                onSetWallpaper = { wallpaperItem = it },
+                                onExtractAudio = { vid ->
+                                    viewModel.selectTab(AppTab.TOOLS)
+                                    viewModel.convertVideoUriToAudio(
+                                        uri = Uri.parse(vid.mediaUriString),
+                                        title = vid.title,
+                                        bitrateKbps = 320,
+                                        extension = "mp3"
+                                    )
+                                },
+                                onDismiss = { detailsItem = null }
+                            )
+                        }
+
+                        ringtoneItem?.let { item ->
+                            val needsPerm = !SystemMediaActions.canWriteSystemSettings(this@MainActivity)
+                            RingtoneConfirmDialog(
+                                item = item,
+                                needsSystemPermission = needsPerm,
+                                onRequestPermission = {
+                                    ringtoneItem = null
+                                    val permIntent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+                                        data = Uri.parse("package:$packageName")
+                                    }
+                                    runCatching { writeSettingsLauncher.launch(permIntent) }
+                                        .onFailure {
+                                            Toast.makeText(this@MainActivity, "Open Android Settings → Modify system settings for VidSpot", Toast.LENGTH_LONG).show()
+                                        }
+                                },
+                                onConfirmSet = {
+                                    val res = SystemMediaActions.setRingtone(this@MainActivity, item.mediaUriString)
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        res.getOrElse { it.message ?: "Could not set ringtone." },
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    ringtoneItem = null
+                                },
+                                onDismiss = { ringtoneItem = null }
+                            )
+                        }
+
+                        wallpaperItem?.let { item ->
+                            WallpaperPreviewDialog(
+                                item = item,
+                                onApplyWallpaper = { target ->
+                                    val res = SystemMediaActions.setWallpaper(this@MainActivity, item.mediaUriString, target)
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        res.getOrElse { it.message ?: "Could not set wallpaper." },
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    wallpaperItem = null
+                                },
+                                onDismiss = { wallpaperItem = null }
+                            )
+                        }
+
                         if (uiState.audioState.isFullPlayerVisible && uiState.audioState.hasActiveTrack) {
                             FullAudioPlayerDialog(
                                 state = uiState.audioState,
@@ -393,6 +513,11 @@ class MainActivity : ComponentActivity() {
                                 onForward10 = { viewModel.skipAudioBy(AudioPlayerLogic.SKIP_INTERVAL_MS) },
                                 onPrevious = viewModel::previousAudioTrack,
                                 onNext = viewModel::nextAudioTrack,
+                                onToggleShuffle = viewModel::toggleAudioShuffle,
+                                onCycleRepeat = viewModel::cycleAudioRepeat,
+                                onSetSpeed = viewModel::setAudioSpeed,
+                                onSetSleepTimerMinutes = viewModel::setAudioSleepTimerMinutes,
+                                onSetRingtone = { ringtoneItem = it },
                                 onMinimize = viewModel::minimizeAudioPlayer,
                                 onClose = viewModel::closeAudioPlayer,
                                 onShare = ::shareHistoryItem,
@@ -400,10 +525,25 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        if (uiState.previewPlayerUri != null) {
+                        val previewUri = uiState.previewPlayerUri
+                        if (previewUri != null) {
                             VideoPreviewDialog(
                                 title = uiState.previewPlayerTitle.orEmpty(),
-                                mediaUri = uiState.previewPlayerUri!!,
+                                mediaUri = previewUri,
+                                historyItem = uiState.previewPlayerItem,
+                                initialResumeMs = viewModel.getVideoResumePosition(previewUri),
+                                onSaveResumePosition = viewModel::saveVideoResumePosition,
+                                onShare = ::shareHistoryItem,
+                                onDelete = viewModel::deleteHistoryItem,
+                                onExtractAudio = { vid ->
+                                    viewModel.selectTab(AppTab.TOOLS)
+                                    viewModel.convertVideoUriToAudio(
+                                        uri = Uri.parse(vid.mediaUriString),
+                                        title = vid.title,
+                                        bitrateKbps = 320,
+                                        extension = "mp3"
+                                    )
+                                },
                                 onDismiss = viewModel::closePreviewPlayer
                             )
                         }
@@ -467,10 +607,16 @@ class MainActivity : ComponentActivity() {
 
     private fun openHistoryItem(item: HistoryItem) {
         when (item.mediaType) {
-            MediaType.VIDEO -> viewModel.openPreviewPlayer(item.title, item.mediaUriString)
+            MediaType.VIDEO -> viewModel.openPreviewPlayer(item.title, item.mediaUriString, historyItem = item)
             MediaType.AUDIO -> viewModel.openAudioItem(item)
             MediaType.PHOTO -> openExternalHistoryItem(item)
         }
+    }
+
+    private fun copyPlainText(label: String, value: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText(label, value))
+        Toast.makeText(this, "$label copied", Toast.LENGTH_SHORT).show()
     }
 
     private fun openExternalHistoryItem(item: HistoryItem) {
@@ -488,7 +634,7 @@ class MainActivity : ComponentActivity() {
             .onFailure {
                 when (item.mediaType) {
                     MediaType.AUDIO -> viewModel.openAudioItem(item)
-                    MediaType.VIDEO -> viewModel.openPreviewPlayer(item.title, item.mediaUriString)
+                    MediaType.VIDEO -> viewModel.openPreviewPlayer(item.title, item.mediaUriString, historyItem = item)
                     MediaType.PHOTO -> Toast.makeText(this, "No image viewer found", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -511,6 +657,34 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent.createChooser(shareIntent, "Share via"))
         }.onFailure {
             Toast.makeText(this, "Could not share file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareMultipleHistoryItems(items: List<HistoryItem>) {
+        if (items.isEmpty()) return
+        if (items.size == 1) {
+            shareHistoryItem(items.first())
+            return
+        }
+        val uris = ArrayList(items.map { Uri.parse(it.mediaUriString) })
+        val mime = if (items.all { it.mediaType == items.first().mediaType }) {
+            when (items.first().mediaType) {
+                MediaType.AUDIO -> "audio/*"
+                MediaType.PHOTO -> "image/*"
+                MediaType.VIDEO -> "video/*"
+            }
+        } else {
+            "*/*"
+        }
+        val shareIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = mime
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching {
+            startActivity(Intent.createChooser(shareIntent, "Share ${items.size} files"))
+        }.onFailure {
+            Toast.makeText(this, "Could not share selected files", Toast.LENGTH_SHORT).show()
         }
     }
 

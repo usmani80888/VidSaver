@@ -210,8 +210,15 @@ data class HistoryItem(
     val localPath: String,
     val thumbnailUrl: String?,
     val timestampMillis: Long,
-    val uploader: String = ""
+    val uploader: String = "",
+    val description: String = "",
+    val durationSeconds: Long = 0L
 )
+
+enum class LibraryViewMode {
+    LIST,
+    GRID
+}
 
 enum class DefaultQuality(val label: String, val targetHeight: Int?, val preferAudioMp3_320: Boolean = false) {
     BEST("Best", null),
@@ -240,7 +247,10 @@ data class DownloadSettings(
     val wifiOnly: Boolean = false,
     val maxParallelDownloads: Int = 2,
     val themeAccent: ThemeAccent = ThemeAccent.NEON_GREEN,
-    val language: AppLanguage = AppLanguage.ENGLISH
+    val language: AppLanguage = AppLanguage.ENGLISH,
+    val libraryViewMode: LibraryViewMode = LibraryViewMode.LIST,
+    val customFolderUri: String? = null,
+    val customFolderLabel: String? = null
 )
 
 enum class LibrarySort(val label: String) {
@@ -273,6 +283,45 @@ data class StorageSummary(
     val photoCount: Int = 0,
     val photoBytes: Long = 0L,
     val deviceFreeBytes: Long?
+)
+
+data class StorageDashboard(
+    val summary: StorageSummary,
+    val largestFiles: List<HistoryItem>,
+    val vidSpotCount: Int,
+    val vidSpotBytes: Long,
+    val legacyVidSaverCount: Int,
+    val legacyVidSaverBytes: Long,
+    val customOrOtherCount: Int,
+    val customOrOtherBytes: Long
+)
+
+data class MultiSelectSummary(
+    val count: Int,
+    val totalBytes: Long
+)
+
+enum class BatchItemStatus {
+    PENDING,
+    FETCHING,
+    QUEUED,
+    DUPLICATE_SKIPPED,
+    FAILED
+}
+
+data class BatchEntry(
+    val url: String,
+    val platform: Platform,
+    val status: BatchItemStatus = BatchItemStatus.PENDING,
+    val detail: String = ""
+)
+
+data class BatchSummary(
+    val total: Int,
+    val queuedCount: Int,
+    val duplicateCount: Int,
+    val failedCount: Int,
+    val isRunning: Boolean
 )
 
 data class DuplicatePrompt(

@@ -24,17 +24,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,11 +74,14 @@ import coil.compose.AsyncImage
 import com.ahmednawaz.vidsaver.domain.AudioPlayerLogic
 import com.ahmednawaz.vidsaver.domain.AudioPlayerState
 import com.ahmednawaz.vidsaver.domain.MediaFormatBuilder
+import com.ahmednawaz.vidsaver.domain.RepeatMode as VidSpotRepeatMode
+import com.ahmednawaz.vidsaver.domain.VideoPlayerLogic
 import com.ahmednawaz.vidsaver.model.HistoryItem
 import com.ahmednawaz.vidsaver.ui.theme.AudioGold
 import com.ahmednawaz.vidsaver.ui.theme.BorderBright
 import com.ahmednawaz.vidsaver.ui.theme.BorderSubtle
 import com.ahmednawaz.vidsaver.ui.theme.CyanBright
+import com.ahmednawaz.vidsaver.ui.theme.NeonGreen
 import com.ahmednawaz.vidsaver.ui.theme.PurpleBright
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceDark
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceElevated
@@ -79,9 +90,10 @@ import com.ahmednawaz.vidsaver.ui.theme.TextSecondary
 import com.ahmednawaz.vidsaver.ui.theme.WarmOrange
 
 /**
- * Full in-app Audio Player dialog in VidSpot's dark navy + neon glass style.
- * Supports artwork/placeholder, animated waveform bars (reduced-motion aware),
- * seek bar, -10s/+10s, previous/next queue navigation, and secondary Share/Open with actions.
+ * Upgraded v1.6.0 Audio Player Pro full dialog:
+ * keeps artwork/placeholder, seek bar, -10s/+10s, prev/next, Share/Open with,
+ * and adds playback speed (0.5x..2x), Shuffle, Repeat (Off/All/One),
+ * Sleep Timer (Off/10/20/30/60m) with live MM:SS countdown, and Set Ringtone shortcut.
  */
 @Composable
 fun FullAudioPlayerDialog(
@@ -93,6 +105,11 @@ fun FullAudioPlayerDialog(
     onForward10: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onToggleShuffle: () -> Unit = {},
+    onCycleRepeat: () -> Unit = {},
+    onSetSpeed: (Float) -> Unit = {},
+    onSetSleepTimerMinutes: (Int) -> Unit = {},
+    onSetRingtone: ((HistoryItem) -> Unit)? = null,
     onMinimize: () -> Unit,
     onClose: () -> Unit,
     onShare: (HistoryItem) -> Unit,
@@ -104,6 +121,9 @@ fun FullAudioPlayerDialog(
 
     var isSeeking by remember { mutableStateOf(false) }
     var sliderDragFraction by remember { mutableFloatStateOf(0f) }
+    var showSpeedMenu by remember { mutableStateOf(false) }
+    var showSleepMenu by remember { mutableStateOf(false) }
+
     val displayFraction = if (isSeeking) sliderDragFraction else state.progressFraction
     val displayPositionMs = if (isSeeking && state.durationMs > 0L) {
         (sliderDragFraction * state.durationMs).toLong()
@@ -116,8 +136,7 @@ fun FullAudioPlayerDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.92f),
+            modifier = Modifier.fillMaxWidth(0.92f),
             color = SurfaceDark,
             shape = RoundedCornerShape(26.dp),
             border = BorderStroke(
@@ -133,54 +152,41 @@ fun FullAudioPlayerDialog(
                     .fillMaxWidth()
                     .padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Header: Minimize | Now Playing | Close
+                // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     IconButton(onClick = onMinimize, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "Minimize player",
-                            tint = TextPrimary
-                        )
+                        Icon(Icons.Rounded.KeyboardArrowDown, "Minimize player", tint = TextPrimary)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Now Playing", color = TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
                         Text(
-                            text = "Now Playing",
-                            color = TextPrimary,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = "${item.platform.displayName} • ${AudioPlayerLogic.formatBadgeText(item)}",
+                            text = if (state.queue.size > 1) {
+                                "Track ${state.currentIndex + 1} of ${state.queue.size} • ${AudioPlayerLogic.formatBadgeText(item)}"
+                            } else {
+                                "${item.platform.displayName} • ${AudioPlayerLogic.formatBadgeText(item)}"
+                            },
                             color = AudioGold,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                     IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Close audio player",
-                            tint = TextSecondary
-                        )
+                        Icon(Icons.Rounded.Close, "Close audio player", tint = TextSecondary)
                     }
                 }
 
-                // Artwork or VidSpot placeholder with subtle animated bars
+                // Artwork or VidSpot placeholder
                 Box(
                     modifier = Modifier
-                        .size(168.dp)
+                        .size(156.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Color(0xFF0A1432), Color(0xFF14244F), Color(0xFF102A3A))
-                            )
-                        ),
+                        .background(Brush.linearGradient(listOf(Color(0xFF0A1432), Color(0xFF14244F), Color(0xFF102A3A)))),
                     contentAlignment = Alignment.Center
                 ) {
                     if (!item.thumbnailUrl.isNullOrBlank()) {
@@ -193,31 +199,18 @@ fun FullAudioPlayerDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color(0xBB050A18))
-                                    )
-                                )
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xBB050A18))))
                         )
                     } else {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            VidSpotLogoMark(
-                                modifier = Modifier.size(56.dp),
-                                cornerRadius = 16.dp
-                            )
-                            Icon(
-                                imageVector = Icons.Rounded.MusicNote,
-                                contentDescription = null,
-                                tint = AudioGold,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            VidSpotLogoMark(modifier = Modifier.size(54.dp), cornerRadius = 16.dp)
+                            Icon(Icons.Rounded.MusicNote, null, tint = AudioGold, modifier = Modifier.size(20.dp))
                         }
                     }
 
-                    // Visual-only bars (not DSP equalizer) shown cleanly along the bottom edge
                     AudioVisualizerBars(
                         isActive = state.isPlaying && !reducedMotion,
                         accentColor = accentColor,
@@ -227,16 +220,16 @@ fun FullAudioPlayerDialog(
                     )
                 }
 
-                // Title & metadata
+                // Title & meta
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         text = item.title,
                         color = TextPrimary,
-                        fontSize = 16.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -253,10 +246,93 @@ fun FullAudioPlayerDialog(
                             }
                         },
                         color = TextSecondary,
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                // Mode chips row: Speed | Sleep Timer
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box {
+                        Surface(
+                            color = SurfaceElevated,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, CyanBright.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { showSpeedMenu = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Speed, null, tint = CyanBright, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(VideoPlayerLogic.formatSpeedLabel(state.playbackSpeed), color = CyanBright, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        DropdownMenu(expanded = showSpeedMenu, onDismissRequest = { showSpeedMenu = false }, containerColor = SurfaceDark) {
+                            AudioPlayerLogic.speedOptions.forEach { spd ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            VideoPlayerLogic.formatSpeedLabel(spd),
+                                            color = if (spd == state.playbackSpeed) NeonGreen else TextPrimary,
+                                            fontWeight = if (spd == state.playbackSpeed) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    onClick = {
+                                        onSetSpeed(spd)
+                                        showSpeedMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Box {
+                        val timerActive = state.sleepTimerRemainingSec > 0
+                        Surface(
+                            color = if (timerActive) PurpleBright.copy(alpha = 0.22f) else SurfaceElevated,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, if (timerActive) PurpleBright else BorderSubtle),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { showSleepMenu = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Bedtime, null, tint = if (timerActive) PurpleBright else TextSecondary, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = if (timerActive) AudioPlayerLogic.formatSleepCountdown(state.sleepTimerRemainingSec) else "Sleep Off",
+                                    color = if (timerActive) PurpleBright else TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        DropdownMenu(expanded = showSleepMenu, onDismissRequest = { showSleepMenu = false }, containerColor = SurfaceDark) {
+                            AudioPlayerLogic.sleepTimerMinutesOptions.forEach { mins ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(if (mins == 0) "Off" else "$mins min", color = TextPrimary)
+                                    },
+                                    onClick = {
+                                        onSetSleepTimerMinutes(mins)
+                                        showSleepMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
 
                 // Seek bar + timestamps
@@ -268,9 +344,7 @@ fun FullAudioPlayerDialog(
                             sliderDragFraction = fraction
                         },
                         onValueChangeFinished = {
-                            if (state.durationMs > 0L) {
-                                onSeekTo((sliderDragFraction * state.durationMs).toLong())
-                            }
+                            if (state.durationMs > 0L) onSeekTo((sliderDragFraction * state.durationMs).toLong())
                             isSeeking = false
                         },
                         enabled = state.durationMs > 0L,
@@ -287,54 +361,34 @@ fun FullAudioPlayerDialog(
                             .padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = AudioPlayerLogic.formatTimestamp(displayPositionMs),
-                            color = TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = AudioPlayerLogic.formatTimestamp(state.durationMs),
-                            color = TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Text(AudioPlayerLogic.formatTimestamp(displayPositionMs), color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(AudioPlayerLogic.formatTimestamp(state.durationMs), color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
-                // Main transport controls: Prev | -10s | Play/Pause | +10s | Next
+                // Main transport row: Shuffle | Prev | -10s | Play/Pause | +10s | Next | Repeat
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = onPrevious,
-                        enabled = state.hasActiveTrack,
-                        modifier = Modifier.size(44.dp)
-                    ) {
+                    IconButton(onClick = onToggleShuffle, modifier = Modifier.size(38.dp)) {
                         Icon(
-                            imageVector = Icons.Rounded.SkipPrevious,
-                            contentDescription = "Previous track",
-                            tint = if (state.hasActiveTrack) TextPrimary else TextSecondary.copy(alpha = 0.4f),
-                            modifier = Modifier.size(28.dp)
+                            Icons.Rounded.Shuffle,
+                            contentDescription = if (state.isShuffled) "Shuffle on" else "Shuffle off",
+                            tint = if (state.isShuffled) NeonGreen else TextSecondary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    IconButton(
-                        onClick = onReplay10,
-                        enabled = state.durationMs > 0L,
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Replay10,
-                            contentDescription = "Back 10 seconds",
-                            tint = CyanBright,
-                            modifier = Modifier.size(25.dp)
-                        )
+                    IconButton(onClick = onPrevious, enabled = state.hasActiveTrack, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Rounded.SkipPrevious, "Previous track", tint = TextPrimary, modifier = Modifier.size(26.dp))
+                    }
+                    IconButton(onClick = onReplay10, enabled = state.durationMs > 0L, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Replay10, "Back 10 seconds", tint = CyanBright, modifier = Modifier.size(22.dp))
                     }
                     Surface(
                         modifier = Modifier
-                            .size(62.dp)
+                            .size(58.dp)
                             .clip(CircleShape)
                             .clickable(onClick = onTogglePlayPause),
                         shape = CircleShape,
@@ -348,92 +402,84 @@ fun FullAudioPlayerDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             if (state.isBuffering) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    strokeWidth = 2.5.dp,
-                                    color = Color(0xFF031921)
-                                )
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.4.dp, color = Color(0xFF031921))
                             } else {
                                 Icon(
                                     imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = if (state.isPlaying) "Pause" else "Play",
                                     tint = Color(0xFF031921),
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(32.dp)
                                 )
                             }
                         }
                     }
-                    IconButton(
-                        onClick = onForward10,
-                        enabled = state.durationMs > 0L,
-                        modifier = Modifier.size(44.dp)
-                    ) {
+                    IconButton(onClick = onForward10, enabled = state.durationMs > 0L, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Forward10, "Forward 10 seconds", tint = CyanBright, modifier = Modifier.size(22.dp))
+                    }
+                    IconButton(onClick = onNext, enabled = state.hasNext, modifier = Modifier.size(40.dp)) {
                         Icon(
-                            imageVector = Icons.Rounded.Forward10,
-                            contentDescription = "Forward 10 seconds",
-                            tint = CyanBright,
-                            modifier = Modifier.size(25.dp)
+                            Icons.Rounded.SkipNext,
+                            "Next track",
+                            tint = if (state.hasNext) TextPrimary else TextSecondary.copy(alpha = 0.4f),
+                            modifier = Modifier.size(26.dp)
                         )
                     }
-                    IconButton(
-                        onClick = onNext,
-                        enabled = state.hasNext,
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SkipNext,
-                            contentDescription = "Next track",
-                            tint = if (state.hasNext) TextPrimary else TextSecondary.copy(alpha = 0.4f),
-                            modifier = Modifier.size(28.dp)
-                        )
+                    IconButton(onClick = onCycleRepeat, modifier = Modifier.size(38.dp)) {
+                        val (icon, tint, label) = when (state.repeatMode) {
+                            VidSpotRepeatMode.OFF -> Triple(Icons.Rounded.Repeat, TextSecondary, "Repeat off")
+                            VidSpotRepeatMode.ALL -> Triple(Icons.Rounded.Repeat, NeonGreen, "Repeat all")
+                            VidSpotRepeatMode.ONE -> Triple(Icons.Rounded.RepeatOne, NeonGreen, "Repeat one")
+                        }
+                        Icon(icon, label, tint = tint, modifier = Modifier.size(20.dp))
                     }
                 }
 
-                // Secondary actions: Share & Open with (external app only as secondary option)
+                // Secondary actions row: Ringtone | Share | Open with
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onShare(item) },
-                        color = SurfaceElevated,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, BorderSubtle)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 9.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Share, null, tint = TextPrimary, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Share", color = TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    if (onSetRingtone != null) {
+                        SecondaryActionChip(Icons.Rounded.NotificationsActive, "Ringtone", AudioGold, Modifier.weight(1f)) {
+                            onSetRingtone(item)
                         }
                     }
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onOpenExternal(item) },
-                        color = SurfaceElevated,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, BorderSubtle)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 9.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = CyanBright, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Open with", color = CyanBright, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                        }
+                    SecondaryActionChip(Icons.Rounded.Share, "Share", TextPrimary, Modifier.weight(1f)) {
+                        onShare(item)
+                    }
+                    SecondaryActionChip(Icons.AutoMirrored.Rounded.OpenInNew, "Open with", CyanBright, Modifier.weight(1f)) {
+                        onOpenExternal(item)
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SecondaryActionChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        color = SurfaceElevated,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, BorderSubtle)
+    ) {
+        Row(
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, null, tint = color, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(label, color = color, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
@@ -491,12 +537,7 @@ fun AudioMiniPlayerBar(
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        Icon(
-                            imageVector = Icons.Rounded.MusicNote,
-                            contentDescription = null,
-                            tint = AudioGold,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Icon(Icons.Rounded.MusicNote, null, tint = AudioGold, modifier = Modifier.size(20.dp))
                     }
                 }
                 Spacer(Modifier.width(10.dp))
@@ -510,7 +551,17 @@ fun AudioMiniPlayerBar(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${AudioPlayerLogic.formatBadgeText(item)} • ${AudioPlayerLogic.formatTimestamp(state.positionMs)} / ${AudioPlayerLogic.formatTimestamp(state.durationMs)}",
+                        text = buildString {
+                            append(AudioPlayerLogic.formatBadgeText(item))
+                            append(" • ")
+                            append(AudioPlayerLogic.formatTimestamp(state.positionMs))
+                            append(" / ")
+                            append(AudioPlayerLogic.formatTimestamp(state.durationMs))
+                            if (state.sleepTimerRemainingSec > 0) {
+                                append(" • ☾ ")
+                                append(AudioPlayerLogic.formatSleepCountdown(state.sleepTimerRemainingSec))
+                            }
+                        },
                         color = TextSecondary,
                         fontSize = 10.sp,
                         maxLines = 1
@@ -518,29 +569,19 @@ fun AudioMiniPlayerBar(
                 }
                 IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(38.dp)) {
                     Icon(
-                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pause audio" else "Play audio",
+                        if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (state.isPlaying) "Pause audio" else "Play audio",
                         tint = accentColor,
                         modifier = Modifier.size(23.dp)
                     )
                 }
                 if (state.hasNext) {
                     IconButton(onClick = onNext, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.SkipNext,
-                            contentDescription = "Next track",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(21.dp)
-                        )
+                        Icon(Icons.Rounded.SkipNext, "Next track", tint = TextPrimary, modifier = Modifier.size(21.dp))
                     }
                 }
                 IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close mini-player",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(19.dp)
-                    )
+                    Icon(Icons.Rounded.Close, "Close mini-player", tint = TextSecondary, modifier = Modifier.size(19.dp))
                 }
             }
             LinearProgressIndicator(
@@ -563,26 +604,10 @@ private fun AudioVisualizerBars(
 ) {
     val heights = if (isActive) {
         val transition = rememberInfiniteTransition(label = "audioBars")
-        val b1 by transition.animateFloat(
-            0.35f, 1f,
-            infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "b1"
-        )
-        val b2 by transition.animateFloat(
-            0.9f, 0.3f,
-            infiniteRepeatable(tween(520, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "b2"
-        )
-        val b3 by transition.animateFloat(
-            0.4f, 0.95f,
-            infiniteRepeatable(tween(380, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "b3"
-        )
-        val b4 by transition.animateFloat(
-            0.75f, 0.25f,
-            infiniteRepeatable(tween(480, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "b4"
-        )
+        val b1 by transition.animateFloat(0.35f, 1f, infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b1")
+        val b2 by transition.animateFloat(0.9f, 0.3f, infiniteRepeatable(tween(520, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b2")
+        val b3 by transition.animateFloat(0.4f, 0.95f, infiniteRepeatable(tween(380, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b3")
+        val b4 by transition.animateFloat(0.75f, 0.25f, infiniteRepeatable(tween(480, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b4")
         listOf(b1, b2, b3, b4)
     } else {
         listOf(0.32f, 0.56f, 0.44f, 0.28f)

@@ -55,6 +55,10 @@ class DownloadRepository(private val context: Context) {
     @Volatile
     private var activeYtDlpVersion: String? = null
 
+    /** Optional provider returning (customTreeUriString, customFolderLabel). */
+    @Volatile
+    var customFolderUriProvider: () -> Pair<String?, String?> = { null to null }
+
     private val cookiesFile: File
         get() = File(context.noBackupFilesDir, "auth/cookies.txt")
 
@@ -113,15 +117,28 @@ class DownloadRepository(private val context: Context) {
     }
 
     fun deleteHistoryItem(item: HistoryItem): List<HistoryItem> {
+        deletePhysicalUri(item.mediaUriString)
+        return historyStore.remove(item.id)
+    }
+
+    fun deleteHistoryItems(items: List<HistoryItem>): List<HistoryItem> {
+        items.forEach { deletePhysicalUri(it.mediaUriString) }
+        return historyStore.removeMultiple(items.map { it.id }.toSet())
+    }
+
+    private fun deletePhysicalUri(uriString: String) {
         runCatching {
-            val uri = Uri.parse(item.mediaUriString)
-            if (uri.scheme == "content") {
-                context.contentResolver.delete(uri, null, null)
-            } else if (uri.scheme == "file" && uri.path != null) {
-                File(uri.path!!).delete()
+            val uri = Uri.parse(uriString)
+            when (uri.scheme) {
+                "content" -> {
+                    val deleted = runCatching { context.contentResolver.delete(uri, null, null) }.getOrDefault(0)
+                    if (deleted <= 0) {
+                        runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
+                    }
+                }
+                "file" -> uri.path?.let { File(it).delete() }
             }
         }
-        return historyStore.remove(item.id)
     }
 
     fun taskTempDir(taskId: String): File {
@@ -418,12 +435,15 @@ class DownloadRepository(private val context: Context) {
             )
 
             val finalExt = outputFile.extension.ifBlank { option.extension }
+            val (customUri, customLabel) = customFolderUriProvider()
             val saved = MediaStoreSaver.saveToPublicStorage(
                 context = context,
                 sourceFile = outputFile,
                 displayTitle = "${baseTitle}_${option.qualityTag.replace(" ", "_")}",
                 extension = finalExt,
-                mediaType = option.mediaType
+                mediaType = option.mediaType,
+                customTreeUriString = customUri,
+                customFolderLabel = customLabel
             )
 
             val historyItem = HistoryItem(
@@ -439,7 +459,9 @@ class DownloadRepository(private val context: Context) {
                 localPath = saved.path,
                 thumbnailUrl = mediaInfo.thumbnailUrl,
                 timestampMillis = System.currentTimeMillis(),
-                uploader = mediaInfo.uploader
+                uploader = mediaInfo.uploader,
+                description = mediaInfo.description,
+                durationSeconds = mediaInfo.durationSeconds
             )
             historyStore.add(historyItem)
             runCatching { tempDir.deleteRecursively() }
@@ -734,13 +756,16 @@ class DownloadRepository(private val context: Context) {
                 throw IllegalStateException("Audio conversion failed.")
             }
 
-            onProgress(90f, "Saving to Music/VidSpot...")
+            onProgress(90f, "Saving audio...")
+            val (customUri, customLabel) = customFolderUriProvider()
             val saved = MediaStoreSaver.saveToPublicStorage(
                 context = context,
                 sourceFile = outputFile,
                 displayTitle = "${baseName}_${bitrateKbps}k",
                 extension = ext,
-                mediaType = MediaType.AUDIO
+                mediaType = MediaType.AUDIO,
+                customTreeUriString = customUri,
+                customFolderLabel = customLabel
             )
 
             val item = HistoryItem(
