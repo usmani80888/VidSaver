@@ -1,4 +1,4 @@
-# VidSpot (English / Urdu) — v1.6.1
+# VidSpot (English / Urdu) — v1.6.2
 
 **VidSpot: Video Downloader** — *Save public videos, reels and MP3 audio in HD. Fast library, offline converter.*
 
@@ -7,14 +7,14 @@ A clean, honest, reliable **Android video, audio & photo downloader** built with
 ## Direct Android APK Downloads
 
 - **64-bit APK (Recommended — Samsung, Infinix, Tecno, Vivo, Oppo, Xiaomi, Pixel):**  
-  [Download VidSpot-1.6.1-arm64-v8a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.1-arm64-v8a.apk)
+  [Download VidSpot-1.6.2-arm64-v8a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.2-arm64-v8a.apk)
 - **32-bit APK (Older Android phones only):**  
-  [Download VidSpot-1.6.1-armeabi-v7a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.1-armeabi-v7a.apk)
+  [Download VidSpot-1.6.2-armeabi-v7a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.2-armeabi-v7a.apk)
 
 > Existing `VidSaver` / `VidSpot` installs update **in place** (`applicationId = com.ahmednawaz.vidsaver` is intentionally preserved). Earlier downloads in `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` remain visible, playable, shareable, and duplicate-protected.
 
 ### How to Install on Android
-1. Download **`VidSpot-1.6.1-arm64-v8a.apk`** (or `armeabi-v7a` for older 32-bit devices).
+1. Download **`VidSpot-1.6.2-arm64-v8a.apk`** (or `armeabi-v7a` for older 32-bit devices).
 2. Open **Files / Downloads** and tap the `.apk` file.
 3. If Android asks for permission, tap **Settings → Install unknown apps → Allow**.
 4. Tap **Install**, open **VidSpot** once, and then tap **Share → VidSpot** from any supported social app.
@@ -42,6 +42,17 @@ A clean, honest, reliable **Android video, audio & photo downloader** built with
 - Earlier `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` items remain readable in Library and are never moved or deleted automatically.
 
 ## Changelog
+### v1.6.2 (`versionCode 11`) — Engine State Consistency Fix
+**English:**
+- **Single-Source 5-State Engine Machine:** Replaced conflicting `engineStatus`/`isUpdatingEngine`/`isRepairingEngine`/`updateMessage` fields with one immutable `EngineStatus(state, version, message)` using `EngineHealthState`: `READY`, `UPDATING`, `REPAIRING`, `NEEDS_REPAIR`, `UPDATE_FAILED_WORKING_ENGINE_KEPT`.
+- **Root-Cause Repair/Update Preflight Fix:** Moved rollback backup **outside** `youtubedl-android/yt-dlp/` (`no_backup/vidspot-engine-backup/yt-dlp.bak`) so library cleanup can never wipe it. Both **Repair** and **Init** now clean stale `yt-dlp.upgrading*` files and restore a valid binary **before** calling `YoutubeDL.init()`. Online **Update** now streams atomically via `vidspot-engine-staging/` instead of calling `YoutubeDLUpdater`'s destructive `FileUtils.deleteDirectory(ytdlpDir)`.
+- **Zero Contradictions / Duplicates:** Home pill, Converter engine card, and About version row all derive from the exact same `uiState.engineStatus`. `NEEDS_REPAIR` shows the warning once; `UPDATE_FAILED_WORKING_ENGINE_KEPT` keeps `Ready`/green active with one clear info line: `"Update did not complete. Your working engine is active."`
+- **Persistence:** `EngineStateStore` persists last verified engine version and clears any stale `NEEDS_REPAIR` flag automatically upon verification.
+
+**اردو (خلاصہ):**
+- **انجن اسٹیٹ مشین درست:** متضاد اور ڈپلیکیٹ وارننگ پیغامات ختم کر کے ایک ہی `EngineStatus` (`READY`, `UPDATING`, `REPAIRING`, `NEEDS_REPAIR`, `UPDATE_FAILED_WORKING_ENGINE_KEPT`) نافذ کر دیا گیا۔
+- **ریپیئر اور اپڈیٹ فکس:** اب بیک اپ محفوظ بیرونی فولڈر (`vidspot-engine-backup`) میں رہتا ہے اور `Repair Engine` پہلے پرانی `yt-dlp.upgrading` فائلیں صاف کر کے درست بائنری بحال کرتا ہے، پھر انجن کو شروع اور تصدیق کرتا ہے۔
+
 ### v1.6.1 (`versionCode 10`) — Screenshot Fixes & Engine Self-Heal
 **English:**
 - **FIX 0 — Atomic `yt-dlp` Engine Self-Heal:** Eliminated `yt-dlp.upgrading: The source file doesn't exist` crashes with new pure-Kotlin `YtDlpEngineManager`, `Mutex`-serialized engine init/update/repair (`withEngineUsage`), stale `.upgrading` artifact cleanup, archive verification, `yt-dlp.bak` rollback backup, friendly path-free UI errors (`"Download engine needs repair. Tap Repair Engine."`), redacted diagnostics detail, and an explicit **Repair Engine** button in Converter & Error cards.

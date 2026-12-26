@@ -1,22 +1,29 @@
 package com.ahmednawaz.vidsaver.domain
 
+import com.ahmednawaz.vidsaver.model.EngineHealthState
+import com.ahmednawaz.vidsaver.model.EngineStatus
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.util.UUID
 
 /**
- * Pure-Kotlin atomic installer and self-healing recovery manager for the yt-dlp zipapp binary.
+ * Pure-Kotlin atomic installer, protected-backup manager, and single-source-of-truth state reducer
+ * for the yt-dlp zipapp binary.
  *
- * Designed to eliminate incomplete-update crashes such as:
- * "yt-dlp.upgrading: The source file doesn't exist"
- * without ever touching user downloads, Library history, settings, or cookies.
+ * Key v1.6.2 guarantee:
+ * - Rollback backups (`yt-dlp.bak`) live OUTSIDE `youtubedl-android/yt-dlp/` so library internals
+ *   calling `FileUtils.deleteDirectory(ytdlpDir)` can never wipe the rollback copy.
+ * - Repair/Update preflight cleans stale `yt-dlp.upgrading*` artifacts and restores a valid binary
+ *   BEFORE invoking `YoutubeDL.getInstance().init(...)`.
  */
 object YtDlpEngineManager {
 
     const val USER_FRIENDLY_REPAIR_MESSAGE = "Download engine needs repair. Tap Repair Engine."
-    const val USER_FRIENDLY_UPDATE_KEEPING_OLD =
-        "Engine update did not complete. Your working engine was kept."
+    const val USER_FRIENDLY_UPDATE_KEPT_MESSAGE =
+        "Update did not complete. Your working engine is active."
+    const val USER_FRIENDLY_BUSY_MESSAGE =
+        "Pause active downloads before updating or repairing the engine."
     const val BACKUP_FILE_NAME = "yt-dlp.bak"
     const val MIN_VALID_BINARY_BYTES = 1024L
 
@@ -45,27 +52,93 @@ object YtDlpEngineManager {
         ) : RecoveryResult()
     }
 
-    fun backupFileFor(targetFile: File): File {
+    /**
+     * Pure state transitions enforcing the 5-state contract:
+     * READY, UPDATING, REPAIRING, NEEDS_REPAIR, UPDATE_FAILED_WORKING_ENGINE_KEPT.
+     */
+    object StateReducer {
+        fun onInitSuccess(version: String): EngineStatus = EngineStatus(
+            state = EngineHealthState.READY,
+            version = version,
+            message = null
+        )
+
+        fun onInitFailure(): EngineStatus = EngineStatus(
+            state = EngineHealthState.NEEDS_REPAIR,
+            version = null,
+            message = USER_FRIENDLY_REPAIR_MESSAGE
+        )
+
+        fun onStartUpdate(current: EngineStatus): EngineStatus = EngineStatus(
+            state = EngineHealthState.UPDATING,
+            version = current.version,
+            message = "Checking for updates..."
+        )
+
+        fun onStartRepair(current: EngineStatus): EngineStatus = EngineStatus(
+            state = EngineHealthState.REPAIRING,
+            version = current.version,
+            message = "Repairing download engine..."
+        )
+
+        fun onUpdateSuccess(version: String, infoMessage: String): EngineStatus = EngineStatus(
+            state = EngineHealthState.READY,
+            version = version,
+            message = infoMessage
+        )
+
+        fun onUpdateFailedWorkingKept(verifiedVersion: String): EngineStatus = EngineStatus(
+            state = EngineHealthState.UPDATE_FAILED_WORKING_ENGINE_KEPT,
+            version = verifiedVersion,
+            message = USER_FRIENDLY_UPDATE_KEPT_MESSAGE
+        )
+
+        fun onRepairSuccess(version: String): EngineStatus = EngineStatus(
+            state = EngineHealthState.READY,
+            version = version,
+            message = "Engine repaired ($version). Downloads and settings are safe."
+        )
+
+        fun onBlockedWhileBusy(current: EngineStatus): EngineStatus =
+            if (current.isReady && !current.version.isNullOrBlank()) {
+                EngineStatus(
+                    state = EngineHealthState.UPDATE_FAILED_WORKING_ENGINE_KEPT,
+                    version = current.version,
+                    message = USER_FRIENDLY_BUSY_MESSAGE
+                )
+            } else {
+                EngineStatus(
+                    state = current.state,
+                    version = current.version,
+                    message = USER_FRIENDLY_BUSY_MESSAGE
+                )
+            }
+    }
+
+    fun backupFileFor(targetFile: File, externalBackupFile: File? = null): File {
+        if (externalBackupFile != null) return externalBackupFile
         val dir = targetFile.parentFile ?: File(".")
         return File(dir, BACKUP_FILE_NAME)
     }
 
     /**
-     * Deletes ONLY stale/interrupted yt-dlp staging files inside [targetDir].
-     * Never deletes `yt-dlp`, `yt-dlp.bak`, cookies, downloads, or history.
+     * Deletes ONLY stale/interrupted yt-dlp staging files inside [targetDir] and optional [stagingDir].
+     * Never deletes `yt-dlp`, protected `yt-dlp.bak`, cookies, downloads, or history.
      */
-    fun cleanupStaleArtifacts(targetDir: File?): List<String> {
-        if (targetDir == null || !targetDir.exists() || !targetDir.isDirectory) return emptyList()
+    fun cleanupStaleArtifacts(targetDir: File?, stagingDir: File? = null): List<String> {
         val removed = mutableListOf<String>()
-        val children = targetDir.listFiles() ?: return emptyList()
-        for (file in children) {
-            val name = file.name
-            val isStale = name in knownStaleNames ||
-                name.startsWith("yt-dlp.upgrading.") ||
-                name.startsWith("yt-dlp.tmp.")
-            if (isStale && file.isFile) {
-                if (runCatching { file.delete() }.getOrDefault(false)) {
-                    removed += name
+        listOfNotNull(targetDir, stagingDir).distinctBy { it.absolutePath }.forEach { dir ->
+            if (!dir.exists() || !dir.isDirectory) return@forEach
+            val children = dir.listFiles() ?: return@forEach
+            for (file in children) {
+                val name = file.name
+                val isStale = name in knownStaleNames ||
+                    name.startsWith("yt-dlp.upgrading.") ||
+                    name.startsWith("yt-dlp.tmp.")
+                if (isStale && file.isFile) {
+                    if (runCatching { file.delete() }.getOrDefault(false)) {
+                        removed += name
+                    }
                 }
             }
         }
@@ -83,13 +156,19 @@ object YtDlpEngineManager {
     }
 
     /**
-     * Saves a verified copy of [targetFile] to `yt-dlp.bak` so interrupted or corrupt
-     * upstream updates can roll back immediately.
+     * Saves a verified copy of [targetFile] to [externalBackupFile] (preferred, outside `ytdlpDir`)
+     * or sibling `yt-dlp.bak` so interrupted or corrupt updates can roll back safely.
      */
-    fun saveRollbackCopy(targetFile: File, minBytes: Long = MIN_VALID_BINARY_BYTES): Boolean {
+    fun saveRollbackCopy(
+        targetFile: File,
+        minBytes: Long = MIN_VALID_BINARY_BYTES,
+        externalBackupFile: File? = null
+    ): Boolean {
         if (!isValidEngineArchive(targetFile, minBytes)) return false
-        val backupFile = backupFileFor(targetFile)
-        val tmpBackup = File(targetFile.parentFile, "yt-dlp.tmp.bak-${UUID.randomUUID()}")
+        val backupFile = backupFileFor(targetFile, externalBackupFile)
+        val backupDir = backupFile.parentFile ?: return false
+        if (!backupDir.exists()) backupDir.mkdirs()
+        val tmpBackup = File(backupDir, "yt-dlp.tmp.bak-${UUID.randomUUID()}")
         return try {
             targetFile.copyTo(tmpBackup, overwrite = true)
             if (!replaceFile(tmpBackup, backupFile)) return false
@@ -103,22 +182,26 @@ object YtDlpEngineManager {
 
     /**
      * Atomically installs a new yt-dlp archive from [streamProvider] into [targetFile]:
-     * 1. Streams into a unique temp file (`yt-dlp.upgrading.<uuid>`).
+     * 1. Streams into a unique temp file inside [stagingDir] (or `targetDir`).
      * 2. Verifies size and zipapp `__version__`.
-     * 3. Saves rollback backup of the current valid binary (`yt-dlp.bak`).
-     * 4. Replaces [targetFile] and re-verifies; rolls back from `yt-dlp.bak` on failure.
+     * 3. Saves rollback backup of the current valid binary to [externalBackupFile].
+     * 4. Replaces [targetFile] and re-verifies; rolls back from backup on failure.
      */
     fun installAtomically(
         targetFile: File,
         minBytes: Long = MIN_VALID_BINARY_BYTES,
+        externalBackupFile: File? = null,
+        stagingDir: File? = null,
         streamProvider: () -> InputStream
     ): InstallOutcome {
         val targetDir = targetFile.parentFile
             ?: return InstallOutcome.Failure("Engine directory unavailable", null)
         if (!targetDir.exists()) targetDir.mkdirs()
+        val stageRoot = stagingDir ?: targetDir
+        if (!stageRoot.exists()) stageRoot.mkdirs()
 
         val previousValidVersion = readValidVersion(targetFile, minBytes)
-        val tempFile = File(targetDir, "yt-dlp.upgrading.${UUID.randomUUID()}")
+        val tempFile = File(stageRoot, "yt-dlp.upgrading.${UUID.randomUUID()}")
 
         return try {
             streamProvider().use { input ->
@@ -136,15 +219,15 @@ object YtDlpEngineManager {
                 ?: return InstallOutcome.Failure("Staged engine archive is corrupt or missing version info", previousValidVersion)
 
             val hadBackup = if (previousValidVersion != null) {
-                saveRollbackCopy(targetFile, minBytes)
+                saveRollbackCopy(targetFile, minBytes, externalBackupFile)
             } else {
-                isValidEngineArchive(backupFileFor(targetFile), minBytes)
+                isValidEngineArchive(backupFileFor(targetFile, externalBackupFile), minBytes)
             }
 
             val replaced = replaceFile(tempFile, targetFile)
             val verifiedAfterReplace = replaced && readValidVersion(targetFile, minBytes) != null
             if (!verifiedAfterReplace) {
-                val restored = if (hadBackup) restoreFromBackup(targetFile, minBytes) else null
+                val restored = if (hadBackup) restoreFromBackup(targetFile, minBytes, externalBackupFile) else null
                 return InstallOutcome.Failure(
                     reason = "Failed to finalize engine replacement",
                     rolledBackTo = restored
@@ -152,12 +235,11 @@ object YtDlpEngineManager {
             }
 
             targetFile.setExecutable(true, false)
-            // Keep rollback copy synced to the newly verified working engine for future updates.
-            saveRollbackCopy(targetFile, minBytes)
+            saveRollbackCopy(targetFile, minBytes, externalBackupFile)
             InstallOutcome.Success(version = newVersion, previousVersion = previousValidVersion)
         } catch (e: Exception) {
             val restored = if (readValidVersion(targetFile, minBytes) == null) {
-                restoreFromBackup(targetFile, minBytes)
+                restoreFromBackup(targetFile, minBytes, externalBackupFile)
             } else {
                 previousValidVersion
             }
@@ -171,36 +253,56 @@ object YtDlpEngineManager {
     }
 
     /**
-     * Startup / init self-heal:
-     * cleans stale `.upgrading` files, upgrades if bundled is newer or installed is missing/corrupt,
-     * and falls back cleanly to `yt-dlp.bak` or an older valid binary if anything goes wrong.
+     * Startup / init preflight self-heal (runs BEFORE `YoutubeDL.init()`):
+     * cleans stale `.upgrading` files, keeps valid binary >= bundledVersion, restores from
+     * protected backup, or atomically installs bundled engine.
      */
     fun recoverOrInstallBundled(
         targetFile: File,
         bundledVersion: String,
         minBytes: Long = MIN_VALID_BINARY_BYTES,
+        externalBackupFile: File? = null,
+        stagingDir: File? = null,
         bundledStreamProvider: () -> InputStream
     ): RecoveryResult {
-        val cleaned = cleanupStaleArtifacts(targetFile.parentFile)
+        val cleaned = cleanupStaleArtifacts(targetFile.parentFile, stagingDir)
         val installedVer = readValidVersion(targetFile, minBytes)
 
         if (installedVer != null && EngineDiagnostics.compareVersions(installedVer, bundledVersion) >= 0) {
-            // Ensure a healthy backup copy exists for future online updates.
-            if (!isValidEngineArchive(backupFileFor(targetFile), minBytes)) {
-                saveRollbackCopy(targetFile, minBytes)
+            if (!isValidEngineArchive(backupFileFor(targetFile, externalBackupFile), minBytes)) {
+                saveRollbackCopy(targetFile, minBytes, externalBackupFile)
             }
             return RecoveryResult.Ready(version = installedVer, action = "kept_existing", cleanedArtifacts = cleaned)
         }
 
-        // Either missing/corrupt, or older than bundled version -> install bundled atomically.
-        return when (val install = installAtomically(targetFile, minBytes, bundledStreamProvider)) {
+        // If target binary is missing/corrupt, check protected backup first before streaming bundled
+        if (installedVer == null) {
+            val restoredBackup = restoreFromBackup(targetFile, minBytes, externalBackupFile)
+            if (restoredBackup != null && EngineDiagnostics.compareVersions(restoredBackup, bundledVersion) >= 0) {
+                return RecoveryResult.Ready(
+                    version = restoredBackup,
+                    action = "restored_backup",
+                    cleanedArtifacts = cleaned
+                )
+            }
+        }
+
+        return when (
+            val install = installAtomically(
+                targetFile = targetFile,
+                minBytes = minBytes,
+                externalBackupFile = externalBackupFile,
+                stagingDir = stagingDir,
+                streamProvider = bundledStreamProvider
+            )
+        ) {
             is InstallOutcome.Success -> RecoveryResult.Ready(
                 version = install.version,
                 action = if (installedVer == null) "recovered_bundled" else "upgraded_bundled",
                 cleanedArtifacts = cleaned
             )
             is InstallOutcome.Failure -> {
-                val backupRestored = restoreFromBackup(targetFile, minBytes)
+                val backupRestored = restoreFromBackup(targetFile, minBytes, externalBackupFile)
                 when {
                     backupRestored != null -> RecoveryResult.Ready(
                         version = backupRestored,
@@ -222,16 +324,27 @@ object YtDlpEngineManager {
     }
 
     /**
-     * Explicit Repair Engine action: cleans stale artifacts and reinstalls the bundled engine
-     * atomically without touching downloads, Library history, settings, or cookies.
+     * Explicit Repair Engine preflight (runs BEFORE `YoutubeDL.init()`):
+     * cleans stale artifacts and atomically restores the bundled engine (falling back to protected
+     * backup only if bundled extraction fails) without touching downloads, history, settings, or cookies.
      */
     fun forceRepairFromBundled(
         targetFile: File,
         minBytes: Long = MIN_VALID_BINARY_BYTES,
+        externalBackupFile: File? = null,
+        stagingDir: File? = null,
         bundledStreamProvider: () -> InputStream
     ): RecoveryResult {
-        val cleaned = cleanupStaleArtifacts(targetFile.parentFile)
-        return when (val install = installAtomically(targetFile, minBytes, bundledStreamProvider)) {
+        val cleaned = cleanupStaleArtifacts(targetFile.parentFile, stagingDir)
+        return when (
+            val install = installAtomically(
+                targetFile = targetFile,
+                minBytes = minBytes,
+                externalBackupFile = externalBackupFile,
+                stagingDir = stagingDir,
+                streamProvider = bundledStreamProvider
+            )
+        ) {
             is InstallOutcome.Success -> RecoveryResult.Ready(
                 version = install.version,
                 action = "repaired_bundled",
@@ -239,7 +352,7 @@ object YtDlpEngineManager {
             )
             is InstallOutcome.Failure -> {
                 val existing = readValidVersion(targetFile, minBytes)
-                    ?: restoreFromBackup(targetFile, minBytes)
+                    ?: restoreFromBackup(targetFile, minBytes, externalBackupFile)
                 if (existing != null) {
                     RecoveryResult.Ready(
                         version = existing,
@@ -254,17 +367,18 @@ object YtDlpEngineManager {
     }
 
     /**
-     * Post-update integrity check: if an upstream `updateYoutubeDL` call left the binary
-     * missing or corrupt, clean stale files and roll back immediately to `yt-dlp.bak`.
+     * Post-update integrity check: verifies [targetFile] or rolls back from protected backup.
      */
     fun verifyPostUpdateOrRollback(
         targetFile: File,
-        minBytes: Long = MIN_VALID_BINARY_BYTES
+        minBytes: Long = MIN_VALID_BINARY_BYTES,
+        externalBackupFile: File? = null,
+        stagingDir: File? = null
     ): RecoveryResult {
-        val cleaned = cleanupStaleArtifacts(targetFile.parentFile)
+        val cleaned = cleanupStaleArtifacts(targetFile.parentFile, stagingDir)
         val afterVer = readValidVersion(targetFile, minBytes)
         if (afterVer != null) {
-            saveRollbackCopy(targetFile, minBytes)
+            saveRollbackCopy(targetFile, minBytes, externalBackupFile)
             return RecoveryResult.Ready(
                 version = afterVer,
                 action = "update_verified",
@@ -272,7 +386,7 @@ object YtDlpEngineManager {
             )
         }
 
-        val restored = restoreFromBackup(targetFile, minBytes)
+        val restored = restoreFromBackup(targetFile, minBytes, externalBackupFile)
         return if (restored != null) {
             RecoveryResult.Ready(
                 version = restored,
@@ -287,10 +401,16 @@ object YtDlpEngineManager {
         }
     }
 
-    fun restoreFromBackup(targetFile: File, minBytes: Long = MIN_VALID_BINARY_BYTES): String? {
-        val backupFile = backupFileFor(targetFile)
+    fun restoreFromBackup(
+        targetFile: File,
+        minBytes: Long = MIN_VALID_BINARY_BYTES,
+        externalBackupFile: File? = null
+    ): String? {
+        val backupFile = backupFileFor(targetFile, externalBackupFile)
         val backupVer = readValidVersion(backupFile, minBytes) ?: return null
-        val tmpRestore = File(targetFile.parentFile, "yt-dlp.tmp.restore-${UUID.randomUUID()}")
+        val targetDir = targetFile.parentFile ?: return null
+        if (!targetDir.exists()) targetDir.mkdirs()
+        val tmpRestore = File(targetDir, "yt-dlp.tmp.restore-${UUID.randomUUID()}")
         return try {
             backupFile.copyTo(tmpRestore, overwrite = true)
             if (!replaceFile(tmpRestore, targetFile)) return null
@@ -307,24 +427,8 @@ object YtDlpEngineManager {
      * Converts raw engine filesystem errors into a clean user-facing message that never exposes
      * internal `/data/user/0/...` paths.
      */
-    fun sanitizeUiEngineError(raw: String?): String {
-        if (raw.isNullOrBlank()) return USER_FRIENDLY_REPAIR_MESSAGE
-        val lower = raw.lowercase()
-        val isInternalFsIssue = lower.contains("/data/user/") ||
-            lower.contains("no_backup") ||
-            lower.contains("youtubedl-android") ||
-            lower.contains("yt-dlp.upgrading") ||
-            lower.contains("source file doesn't exist") ||
-            lower.contains("enoent") ||
-            lower.contains("no such file") ||
-            lower.contains("zip") ||
-            lower.contains("corrupt")
-        return if (isInternalFsIssue) {
-            USER_FRIENDLY_REPAIR_MESSAGE
-        } else {
-            USER_FRIENDLY_REPAIR_MESSAGE
-        }
-    }
+    fun sanitizeUiEngineError(@Suppress("UNUSED_PARAMETER") raw: String?): String =
+        USER_FRIENDLY_REPAIR_MESSAGE
 
     private fun replaceFile(source: File, destination: File): Boolean {
         if (!source.exists()) return false

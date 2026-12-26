@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.ahmednawaz.vidsaver.BuildConfig
 import com.ahmednawaz.vidsaver.model.AppLanguage
 import com.ahmednawaz.vidsaver.model.DefaultQuality
+import com.ahmednawaz.vidsaver.model.EngineHealthState
 import com.ahmednawaz.vidsaver.model.EngineStatus
 import com.ahmednawaz.vidsaver.model.ThemeAccent
 import com.ahmednawaz.vidsaver.ui.VidSaverUiState
@@ -686,8 +687,9 @@ fun ToolsScreen(
             }
         }
 
-        // Download Engine Updater Card
+        // Download Engine Updater Card — driven strictly by single-source uiState.engineStatus
         item {
+            val engine = uiState.engineStatus
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 accentBorder = VividPurple,
@@ -705,43 +707,70 @@ fun ToolsScreen(
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        val isError = uiState.engineStatus is EngineStatus.Error
-                        Icon(
-                            if (isError) Icons.Rounded.Warning else Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = if (isError) WarmOrange else NeonGreen,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        when (engine.state) {
+                            EngineHealthState.READY,
+                            EngineHealthState.UPDATE_FAILED_WORKING_ENGINE_KEPT -> Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = "Engine Active",
+                                tint = NeonGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            EngineHealthState.UPDATING,
+                            EngineHealthState.REPAIRING -> CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = CyanBright
+                            )
+                            EngineHealthState.NEEDS_REPAIR -> Icon(
+                                Icons.Rounded.Warning,
+                                contentDescription = "Needs Repair",
+                                tint = WarmOrange,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
 
                     Spacer(Modifier.height(6.dp))
-                    val (verText, verColor) = when (val s = uiState.engineStatus) {
-                        is EngineStatus.Ready -> "Version: ${s.version ?: "Installed"} • Active" to NeonGreen
-                        is EngineStatus.Initializing -> "Initializing engine..." to CyanBright
-                        is EngineStatus.Error -> s.message to WarmOrange
+                    val (statusLine, statusColor) = when (engine.state) {
+                        EngineHealthState.READY,
+                        EngineHealthState.UPDATE_FAILED_WORKING_ENGINE_KEPT -> {
+                            val ver = engine.version ?: "Installed"
+                            "Version: $ver • Active" to NeonGreen
+                        }
+                        EngineHealthState.UPDATING -> "Updating engine..." to CyanBright
+                        EngineHealthState.REPAIRING -> "Repairing engine..." to CyanBright
+                        EngineHealthState.NEEDS_REPAIR ->
+                            com.ahmednawaz.vidsaver.domain.YtDlpEngineManager.USER_FRIENDLY_REPAIR_MESSAGE to WarmOrange
                     }
-                    Text(verText, color = verColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(statusLine, color = statusColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Platforms change their extractors frequently. Update yt-dlp here anytime with one tap. If an update was interrupted, Repair Engine safely restores the bundled engine without touching your downloads or cookies.",
+                        text = "Platforms change their extractors frequently. Update yt-dlp here anytime with one tap. Repair Engine safely restores the bundled engine without touching your downloads, history, settings, or cookies.",
                         color = TextSecondary,
                         fontSize = 11.sp,
                         lineHeight = 16.sp
                     )
 
-                    if (!uiState.updateMessage.isNullOrBlank()) {
+                    // Single info banner ONLY for non-duplicate status feedback (never repeats NEEDS_REPAIR text).
+                    val bannerMessage = engine.message
+                    val showBanner = !bannerMessage.isNullOrBlank() &&
+                        !engine.isBusy &&
+                        engine.state != EngineHealthState.NEEDS_REPAIR
+                    if (showBanner && bannerMessage != null) {
                         Spacer(Modifier.height(10.dp))
-                        val isFailureMsg = uiState.updateMessage.contains("failed", ignoreCase = true) ||
-                            uiState.updateMessage.contains("needs repair", ignoreCase = true) ||
-                            uiState.updateMessage.contains("Wait for", ignoreCase = true)
+                        val isInfoKept = engine.state == EngineHealthState.UPDATE_FAILED_WORKING_ENGINE_KEPT
                         Surface(
-                            color = if (isFailureMsg) WarmOrange.copy(alpha = 0.14f) else EmeraldSoft,
+                            color = if (isInfoKept) CyanSoft else EmeraldSoft,
                             shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isInfoKept) CyanBright.copy(alpha = 0.45f) else NeonGreen.copy(alpha = 0.40f)
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = uiState.updateMessage,
-                                color = if (isFailureMsg) WarmOrange else NeonGreen,
+                                text = bannerMessage,
+                                color = if (isInfoKept) CyanBright else NeonGreen,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(10.dp)
                             )
@@ -756,7 +785,7 @@ fun ToolsScreen(
                     ) {
                         OutlinedButton(
                             onClick = onUpdateEngine,
-                            enabled = !uiState.isUpdatingEngine && !uiState.isRepairingEngine,
+                            enabled = !engine.isBusy,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp),
@@ -764,7 +793,7 @@ fun ToolsScreen(
                             border = BorderStroke(1.dp, CyanBright.copy(alpha = 0.65f)),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = CyanBright)
                         ) {
-                            if (uiState.isUpdatingEngine) {
+                            if (engine.state == EngineHealthState.UPDATING) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(16.dp),
                                     strokeWidth = 2.dp,
@@ -779,21 +808,26 @@ fun ToolsScreen(
                             }
                         }
 
+                        val emphasizeRepair = engine.needsRepair
+                        val repairTint = if (emphasizeRepair) WarmOrange else TextSecondary
                         OutlinedButton(
                             onClick = onRepairEngine,
-                            enabled = !uiState.isRepairingEngine && !uiState.isUpdatingEngine,
+                            enabled = !engine.isBusy,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp),
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, WarmOrange.copy(alpha = 0.70f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = WarmOrange)
+                            border = BorderStroke(
+                                width = if (emphasizeRepair) 1.5.dp else 1.dp,
+                                color = if (emphasizeRepair) WarmOrange else BorderSubtle
+                            ),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = repairTint)
                         ) {
-                            if (uiState.isRepairingEngine) {
+                            if (engine.state == EngineHealthState.REPAIRING) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(16.dp),
                                     strokeWidth = 2.dp,
-                                    color = WarmOrange
+                                    color = CyanBright
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text("Repairing...", fontSize = 12.sp, maxLines = 1)
@@ -896,7 +930,7 @@ fun ToolsScreen(
 
         // About + Diagnostics + Privacy Note Card (Sprint 3)
         item {
-            val engineVer = (uiState.engineStatus as? EngineStatus.Ready)?.version ?: "unknown"
+            val engineVer = uiState.engineStatus.version ?: "Not ready"
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 18.dp,

@@ -539,10 +539,12 @@ private fun ProHeaderBar(
                 )
             }
 
-            val (statusText, statusColor) = when (engineStatus) {
-                is EngineStatus.Initializing -> "Loading" to AudioAmber
-                is EngineStatus.Ready -> "Ready" to accentColor
-                else -> "Offline" to ErrorRed
+            val (statusText, statusColor) = when (engineStatus.state) {
+                com.ahmednawaz.vidsaver.model.EngineHealthState.READY,
+                com.ahmednawaz.vidsaver.model.EngineHealthState.UPDATE_FAILED_WORKING_ENGINE_KEPT -> "Ready" to accentColor
+                com.ahmednawaz.vidsaver.model.EngineHealthState.UPDATING -> "Updating" to CyanBright
+                com.ahmednawaz.vidsaver.model.EngineHealthState.REPAIRING -> "Repairing" to AudioAmber
+                com.ahmednawaz.vidsaver.model.EngineHealthState.NEEDS_REPAIR -> "Repair" to WarmOrange
             }
             Surface(
                 color = statusColor.copy(alpha = 0.14f),

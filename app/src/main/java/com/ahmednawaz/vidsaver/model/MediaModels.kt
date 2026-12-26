@@ -342,10 +342,27 @@ data class DuplicatePrompt(
     val customFileName: String? = null
 )
 
-sealed class EngineStatus {
-    data object Initializing : EngineStatus()
-    data class Ready(val version: String?) : EngineStatus()
-    data class Error(val message: String) : EngineStatus()
+enum class EngineHealthState {
+    READY,
+    UPDATING,
+    REPAIRING,
+    NEEDS_REPAIR,
+    UPDATE_FAILED_WORKING_ENGINE_KEPT
+}
+
+data class EngineStatus(
+    val state: EngineHealthState = EngineHealthState.READY,
+    val version: String? = null,
+    val message: String? = null
+) {
+    val isReady: Boolean
+        get() = state == EngineHealthState.READY || state == EngineHealthState.UPDATE_FAILED_WORKING_ENGINE_KEPT
+
+    val isBusy: Boolean
+        get() = state == EngineHealthState.UPDATING || state == EngineHealthState.REPAIRING
+
+    val needsRepair: Boolean
+        get() = state == EngineHealthState.NEEDS_REPAIR
 }
 
 enum class AppTab(val title: String) {
