@@ -60,10 +60,10 @@ VIDEO TO MP3 AND M4A
 
 YOUR OFFLINE LIBRARY
 • Separate Downloading, Completed and Failed sections
-• Search, filter and sort your saved videos, audio and photos
-• Built-in player for previewing and watching downloaded videos
-• Share or delete completed files from inside the app
-• Storage summary helps you see how much space your media uses
+• Clean All, Videos and Audio tabs with exact file counts and sizes
+• Search, platform filter and sort across your saved library
+• Built-in video player and audio player with mini-player and playlists
+• Share or delete completed files individually or in batches
 • Saved videos appear in Movies/VidSpot, audio in Music/VidSpot and
   photos in Pictures/VidSpot
 

@@ -72,6 +72,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.ahmednawaz.vidsaver.domain.LibraryQueryEngine
 import com.ahmednawaz.vidsaver.domain.LinkDetector
 import com.ahmednawaz.vidsaver.domain.MediaFormatBuilder
@@ -79,15 +81,17 @@ import com.ahmednawaz.vidsaver.domain.VideoPlayerLogic
 import com.ahmednawaz.vidsaver.model.DownloadStatus
 import com.ahmednawaz.vidsaver.model.DownloadTask
 import com.ahmednawaz.vidsaver.model.HistoryItem
+import com.ahmednawaz.vidsaver.model.LibraryMediaTab
 import com.ahmednawaz.vidsaver.model.LibraryPlatformFilter
 import com.ahmednawaz.vidsaver.model.LibrarySort
 import com.ahmednawaz.vidsaver.model.LibraryViewMode
 import com.ahmednawaz.vidsaver.model.MediaType
-import com.ahmednawaz.vidsaver.model.StorageDashboard
+import com.ahmednawaz.vidsaver.model.StorageSummary
 import com.ahmednawaz.vidsaver.ui.components.DownloadTaskCard
 import com.ahmednawaz.vidsaver.ui.components.GlassCard
 import com.ahmednawaz.vidsaver.ui.components.MultiDeleteConfirmDialog
 import com.ahmednawaz.vidsaver.ui.components.platformColor
+import com.ahmednawaz.vidsaver.ui.theme.AppStrings
 import com.ahmednawaz.vidsaver.ui.theme.AudioAmberSoft
 import com.ahmednawaz.vidsaver.ui.theme.AudioGold
 import com.ahmednawaz.vidsaver.ui.theme.BorderSubtle
@@ -105,6 +109,7 @@ import com.ahmednawaz.vidsaver.ui.theme.SurfaceElevated
 import com.ahmednawaz.vidsaver.ui.theme.TextMuted
 import com.ahmednawaz.vidsaver.ui.theme.TextPrimary
 import com.ahmednawaz.vidsaver.ui.theme.TextSecondary
+import com.ahmednawaz.vidsaver.ui.theme.UiStrings
 import com.ahmednawaz.vidsaver.ui.theme.WarmOrange
 
 @Composable
@@ -114,8 +119,11 @@ fun DownloadsScreen(
     deviceFreeBytes: Long?,
     resumePositions: Map<String, Long> = emptyMap(),
     viewMode: LibraryViewMode = LibraryViewMode.LIST,
+    selectedMediaTab: LibraryMediaTab = LibraryMediaTab.ALL,
+    strings: UiStrings = AppStrings.english,
     customFolderLabel: String? = null,
     bottomContentPadding: PaddingValues,
+    onSelectMediaTab: (LibraryMediaTab) -> Unit = {},
     onSetViewMode: (LibraryViewMode) -> Unit = {},
     onPauseTask: (String) -> Unit,
     onResumeTask: (String) -> Unit,
@@ -136,23 +144,41 @@ fun DownloadsScreen(
     var platformFilter by remember { mutableStateOf(LibraryPlatformFilter.ALL) }
     var sortOrder by remember { mutableStateOf(LibrarySort.NEWEST) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
-    var dashboardExpanded by remember { mutableStateOf(false) }
     var multiSelectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showMultiDeleteConfirm by remember { mutableStateOf(false) }
 
     val downloadingTasks = remember(tasks) { tasks.filter { it.status.isInDownloadingSection } }
     val failedTasks = remember(tasks) { tasks.filter { it.status == DownloadStatus.FAILED } }
-    val dashboard = remember(history, deviceFreeBytes) {
-        LibraryQueryEngine.computeStorageDashboard(history, deviceFreeBytes)
+    val storageSummary = remember(history, deviceFreeBytes) {
+        LibraryQueryEngine.computeStorageSummary(history, deviceFreeBytes)
+    }
+    // If user had PHOTOS selected and deleted the last photo, fall back safely to ALL.
+    val activeTab = if (selectedMediaTab == LibraryMediaTab.PHOTOS && storageSummary.photoCount == 0) {
+        LibraryMediaTab.ALL
+    } else {
+        selectedMediaTab
     }
     val continueWatching = remember(history, resumePositions) {
         LibraryQueryEngine.computeContinueWatching(history, resumePositions)
     }
-    val filteredCompleted = remember(history, searchQuery, platformFilter, sortOrder) {
-        LibraryQueryEngine.filterAndSort(history, searchQuery, platformFilter, sortOrder)
+    val showContinueWatching = continueWatching.isNotEmpty() &&
+        (activeTab == LibraryMediaTab.ALL || activeTab == LibraryMediaTab.VIDEOS) &&
+        searchQuery.isBlank()
+    val cwExcludeIds = remember(continueWatching, showContinueWatching) {
+        if (showContinueWatching) continueWatching.map { it.first.id }.toSet() else emptySet()
     }
-    val audioCount = remember(history) { history.count { it.mediaType == MediaType.AUDIO } }
+    val filteredCompleted = remember(history, searchQuery, platformFilter, sortOrder, activeTab, cwExcludeIds) {
+        LibraryQueryEngine.filterAndSort(
+            items = history,
+            query = searchQuery,
+            platformFilter = platformFilter,
+            sort = sortOrder,
+            mediaTab = activeTab,
+            excludeIds = cwExcludeIds
+        )
+    }
+    val audioCount = storageSummary.audioCount
     val multiSummary = remember(history, selectedIds) {
         LibraryQueryEngine.computeMultiSelectSummary(history, selectedIds)
     }
@@ -186,7 +212,7 @@ fun DownloadsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Library", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(strings.libraryTitle, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                         Text(
                             text = if (!customFolderLabel.isNullOrBlank()) {
                                 "Saving new files to $customFolderLabel"
@@ -242,17 +268,18 @@ fun DownloadsScreen(
                 }
             }
 
-            // Expandable Storage Dashboard
+            // Clean All / Videos / Audio (+ Photos when present) Filter Tabs with reconciled sizes
             item {
-                StorageDashboardCard(
-                    dashboard = dashboard,
-                    expanded = dashboardExpanded,
-                    onToggleExpand = { dashboardExpanded = !dashboardExpanded }
+                LibraryMediaFilterTabs(
+                    summary = storageSummary,
+                    activeTab = activeTab,
+                    strings = strings,
+                    onSelectTab = onSelectMediaTab
                 )
             }
 
-            // Continue Watching (only when videos really have saved resume positions)
-            if (continueWatching.isNotEmpty()) {
+            // Continue Watching (kept separate on All/Videos; hidden while searching to avoid duplication)
+            if (showContinueWatching) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionHeader("Continue Watching", continueWatching.size, CyanSoft, CyanBright)
@@ -297,10 +324,16 @@ fun DownloadsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SectionHeader("Completed", filteredCompleted.size, EmeraldSoft, NeonGreen)
+                    val sectionLabel = when (activeTab) {
+                        LibraryMediaTab.ALL -> strings.mediaTabAll
+                        LibraryMediaTab.VIDEOS -> strings.mediaTabVideos
+                        LibraryMediaTab.AUDIO -> strings.mediaTabAudio
+                        LibraryMediaTab.PHOTOS -> strings.mediaTabPhotos
+                    }
+                    SectionHeader(sectionLabel, filteredCompleted.size, EmeraldSoft, NeonGreen)
 
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (audioCount > 0 && (platformFilter == LibraryPlatformFilter.AUDIO || platformFilter == LibraryPlatformFilter.ALL)) {
+                        if (audioCount > 0 && (activeTab == LibraryMediaTab.AUDIO || activeTab == LibraryMediaTab.ALL)) {
                             Surface(
                                 color = AudioAmberSoft,
                                 shape = RoundedCornerShape(999.dp),
@@ -315,7 +348,7 @@ fun DownloadsScreen(
                                 ) {
                                     Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = AudioGold, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Play All", color = AudioGold, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                    Text(strings.playAllLabel, color = AudioGold, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -391,7 +424,7 @@ fun DownloadsScreen(
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     placeholder = {
-                        Text("Search by title, creator, or platform...", fontSize = 12.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(strings.searchPlaceholder, fontSize = 12.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
                     leadingIcon = { Icon(Icons.Rounded.Search, null, tint = CyanBright, modifier = Modifier.size(18.dp)) },
                     trailingIcon = {
@@ -412,7 +445,7 @@ fun DownloadsScreen(
                 )
             }
 
-            // Platform / Media Filter Chips
+            // Platform Filter Chips (media type handled cleanly by All/Videos/Audio tabs above)
             item {
                 Row(
                     modifier = Modifier
@@ -420,20 +453,19 @@ fun DownloadsScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LibraryPlatformFilter.entries.forEach { chip ->
+                    LibraryPlatformFilter.platformChips.forEach { chip ->
                         val selected = platformFilter == chip
-                        val chipColor = if (chip == LibraryPlatformFilter.AUDIO) AudioGold else CyanBright
                         Surface(
-                            color = if (selected) chipColor.copy(alpha = 0.20f) else SurfaceDark,
+                            color = if (selected) CyanBright.copy(alpha = 0.20f) else SurfaceDark,
                             shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, if (selected) chipColor.copy(alpha = 0.75f) else BorderSubtle),
+                            border = BorderStroke(1.dp, if (selected) CyanBright.copy(alpha = 0.75f) else BorderSubtle),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .clickable { platformFilter = chip }
                         ) {
                             Text(
                                 text = chip.label,
-                                color = if (selected) chipColor else TextSecondary,
+                                color = if (selected) CyanBright else TextSecondary,
                                 fontSize = 11.5.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
@@ -464,17 +496,18 @@ fun DownloadsScreen(
                             }
                             Spacer(Modifier.height(10.dp))
                             Text(
-                                text = if (history.isEmpty()) "No completed files yet" else "No matching downloads",
+                                text = if (history.isEmpty()) strings.emptyLibraryTitle else strings.emptyFilteredTitle,
                                 color = TextPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                text = if (history.isEmpty()) {
-                                    "Start a download from the Download tab — active progress and finished files appear here."
-                                } else {
-                                    "Try clearing your search or switching platform filters."
+                                text = when {
+                                    history.isEmpty() -> "Start a download from the Download tab — active progress and finished files appear here."
+                                    showContinueWatching && filteredCompleted.isEmpty() && searchQuery.isBlank() && platformFilter == LibraryPlatformFilter.ALL ->
+                                        "Your videos are in Continue Watching above."
+                                    else -> "Try switching tabs, clearing your search, or choosing All platforms."
                                 },
                                 color = TextSecondary,
                                 fontSize = 11.5.sp
@@ -569,7 +602,7 @@ fun DownloadsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("${multiSummary.count} selected", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                        Text(MediaFormatBuilder.formatBytes(multiSummary.totalBytes), color = NeonGreen, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(MediaFormatBuilder.formatStorageBytes(multiSummary.totalBytes), color = NeonGreen, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Surface(
@@ -684,78 +717,129 @@ private fun ContinueWatchingCard(item: HistoryItem, resumeMs: Long, onClick: () 
 }
 
 @Composable
-private fun StorageDashboardCard(
-    dashboard: StorageDashboard,
-    expanded: Boolean,
-    onToggleExpand: () -> Unit
+private fun LibraryMediaFilterTabs(
+    summary: StorageSummary,
+    activeTab: LibraryMediaTab,
+    strings: UiStrings,
+    onSelectTab: (LibraryMediaTab) -> Unit
 ) {
-    val summary = dashboard.summary
-    GlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onToggleExpand),
-        cornerRadius = 16.dp,
-        accentBorder = PurpleBright.copy(alpha = 0.45f)
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Storage, null, tint = PurpleBright, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Storage Dashboard", color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("VidSpot: ${MediaFormatBuilder.formatBytes(summary.totalBytes)}", color = NeonGreen, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-                }
+    val allCount = summary.videoCount + summary.audioCount + summary.photoCount
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MediaTabCard(
+                label = "${strings.mediaTabAll} ($allCount)",
+                sizeText = MediaFormatBuilder.formatStorageBytes(summary.totalBytes),
+                accent = NeonGreen,
+                selected = activeTab == LibraryMediaTab.ALL,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelectTab(LibraryMediaTab.ALL) }
+            )
+            MediaTabCard(
+                label = "${strings.mediaTabVideos} (${summary.videoCount})",
+                sizeText = MediaFormatBuilder.formatStorageBytes(summary.videoBytes),
+                accent = CyanBright,
+                selected = activeTab == LibraryMediaTab.VIDEOS,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelectTab(LibraryMediaTab.VIDEOS) }
+            )
+            MediaTabCard(
+                label = "${strings.mediaTabAudio} (${summary.audioCount})",
+                sizeText = MediaFormatBuilder.formatStorageBytes(summary.audioBytes),
+                accent = AudioGold,
+                selected = activeTab == LibraryMediaTab.AUDIO,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelectTab(LibraryMediaTab.AUDIO) }
+            )
+            if (summary.photoCount > 0) {
+                MediaTabCard(
+                    label = "${strings.mediaTabPhotos} (${summary.photoCount})",
+                    sizeText = MediaFormatBuilder.formatStorageBytes(summary.photoBytes),
+                    accent = PurpleBright,
+                    selected = activeTab == LibraryMediaTab.PHOTOS,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelectTab(LibraryMediaTab.PHOTOS) }
+                )
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StorageMiniPill("Videos (${summary.videoCount})", MediaFormatBuilder.formatBytes(summary.videoBytes), CyanBright, Modifier.weight(1f))
-                StorageMiniPill("Audio (${summary.audioCount})", MediaFormatBuilder.formatBytes(summary.audioBytes), AudioGold, Modifier.weight(1f))
-                if (summary.photoCount > 0) {
-                    StorageMiniPill("Photos (${summary.photoCount})", MediaFormatBuilder.formatBytes(summary.photoBytes), PurpleBright, Modifier.weight(1f))
-                }
-                summary.deviceFreeBytes?.let { free ->
-                    StorageMiniPill("Free Space", MediaFormatBuilder.formatBytes(free), NeonGreen, Modifier.weight(1f))
-                }
-            }
+        }
 
-            if (expanded) {
-                Spacer(Modifier.height(2.dp))
-                Text("Folder Breakdown", color = TextSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StorageMiniPill("VidSpot (${dashboard.vidSpotCount})", MediaFormatBuilder.formatBytes(dashboard.vidSpotBytes), NeonGreen, Modifier.weight(1f))
-                    StorageMiniPill("Old VidSaver (${dashboard.legacyVidSaverCount})", MediaFormatBuilder.formatBytes(dashboard.legacyVidSaverBytes), WarmOrange, Modifier.weight(1f))
-                    if (dashboard.customOrOtherCount > 0) {
-                        StorageMiniPill("Custom (${dashboard.customOrOtherCount})", MediaFormatBuilder.formatBytes(dashboard.customOrOtherBytes), CyanBright, Modifier.weight(1f))
-                    }
+        summary.deviceFreeBytes?.let { free ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Storage, null, tint = TextSecondary, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = "${strings.freeSpaceLabel}: ${MediaFormatBuilder.formatStorageBytes(free)}",
+                        color = TextSecondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
-                if (dashboard.largestFiles.isNotEmpty()) {
-                    Text("Largest Files", color = TextSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                    dashboard.largestFiles.forEach { file ->
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(file.title, color = TextPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                            Text(MediaFormatBuilder.formatBytes(file.sizeBytes), color = CyanBright, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
+                Text(
+                    text = "VidSpot: ${MediaFormatBuilder.formatStorageBytes(summary.totalBytes)}",
+                    color = NeonGreen.copy(alpha = 0.90f),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StorageMiniPill(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+private fun MediaTabCard(
+    label: String,
+    sizeText: String,
+    accent: Color,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     Surface(
-        modifier = modifier,
-        color = SurfaceElevated,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.28f))
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .semantics {
+                contentDescription = "$label, $sizeText${if (selected) ", selected" else ""}"
+            },
+        color = if (selected) accent.copy(alpha = 0.18f) else SurfaceDark,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) accent else BorderSubtle
+        )
     ) {
-        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, color = color, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-            Text(label, color = TextSecondary, fontSize = 8.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = sizeText,
+                color = if (selected) accent else TextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = label,
+                color = if (selected) accent.copy(alpha = 0.92f) else TextSecondary,
+                fontSize = 9.5.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -857,7 +941,7 @@ private fun LibraryGridTile(
             }
             Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(item.title, color = TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${item.platform.displayName} • ${MediaFormatBuilder.formatBytes(item.sizeBytes)}", color = TextSecondary, fontSize = 9.5.sp, maxLines = 1)
+                Text("${item.platform.displayName} • ${MediaFormatBuilder.formatStorageBytes(item.sizeBytes)}", color = TextSecondary, fontSize = 9.5.sp, maxLines = 1)
             }
         }
     }
@@ -960,7 +1044,7 @@ private fun LibraryItemCard(
                             text = buildString {
                                 append(item.platform.displayName)
                                 append(" | ")
-                                append(MediaFormatBuilder.formatBytes(item.sizeBytes))
+                                append(MediaFormatBuilder.formatStorageBytes(item.sizeBytes))
                                 if (dateText.isNotBlank()) {
                                     append(" | ")
                                     append(dateText)

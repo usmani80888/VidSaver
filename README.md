@@ -1,4 +1,4 @@
-# VidSpot (English / Urdu) — v1.6.3
+# VidSpot (English / Urdu) — v1.7.0
 
 **VidSpot: Video Downloader** — *Save public videos, reels and MP3 audio in HD. Fast library, offline converter.*
 
@@ -7,14 +7,14 @@ A clean, honest, reliable **Android video, audio & photo downloader** built with
 ## Direct Android APK Downloads
 
 - **64-bit APK (Recommended — Samsung, Infinix, Tecno, Vivo, Oppo, Xiaomi, Pixel):**  
-  [Download VidSpot-1.6.3-arm64-v8a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.3-arm64-v8a.apk)
+  [Download VidSpot-1.7.0-arm64-v8a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.7.0-arm64-v8a.apk)
 - **32-bit APK (Older Android phones only):**  
-  [Download VidSpot-1.6.3-armeabi-v7a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.6.3-armeabi-v7a.apk)
+  [Download VidSpot-1.7.0-armeabi-v7a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.7.0-armeabi-v7a.apk)
 
 > Existing `VidSaver` / `VidSpot` installs update **in place** (`applicationId = com.ahmednawaz.vidsaver` is intentionally preserved). Earlier downloads in `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` remain visible, playable, shareable, and duplicate-protected.
 
 ### How to Install on Android
-1. Download **`VidSpot-1.6.3-arm64-v8a.apk`** (or `armeabi-v7a` for older 32-bit devices).
+1. Download **`VidSpot-1.7.0-arm64-v8a.apk`** (or `armeabi-v7a` for older 32-bit devices).
 2. Open **Files / Downloads** and tap the `.apk` file.
 3. If Android asks for permission, tap **Settings → Install unknown apps → Allow**.
 4. Tap **Install**, open **VidSpot** once, and then tap **Share → VidSpot** from any supported social app.
@@ -24,14 +24,14 @@ A clean, honest, reliable **Android video, audio & photo downloader** built with
   - **Row 1:** **Facebook**, **Instagram**, **YouTube**, **TikTok**
   - **Row 2:** **X (Twitter)**, **Dailymotion**, **Pinterest**, **Snapchat** *(tile restored per owner request; generic public **Web Links** remain supported in Smart Link Detector & Batch Download)*
 - **Honest Verification Status:**
-  - **Verified in Tested Apps list (`FB, IG, YT, TikTok, X, DM, PIN`):** Passed public-link testing on `yt-dlp 2026.12.12` *(note: YouTube requires a JS runtime on headless servers, passes metadata/20 formats).*
-  - **Snapchat (Unverified — Anonymous Access Blocked):** URL detection, `/@user/spotlight/<id>` normalization, and the Home icon are included, **but** live anonymous tests on `yt-dlp 2026.12.12` return `HTTP Error 403: Forbidden`. Snapchat is **not** claimed as verified in Header/About/Store text pending owner decision.
+  - **Verified in Tested Apps list (`FB, IG, YT, TikTok, X, DM, PIN` + Generic Web Video):** Passed public-link testing on `yt-dlp 2026.12.12` *(note: YouTube requires a JS runtime on headless servers, passes metadata/24 formats).*
+  - **Snapchat (Unverified — Anonymous Access Blocked):** URL detection, `/@user/spotlight/<id>` normalization, and the Home icon are included, **but** live anonymous tests on `yt-dlp 2026.12.12` return `HTTP Error 403`. Snapchat is **not** claimed as verified in Header/About/Store text.
   - **Vimeo & Reddit:** Detection and accurate `Login Required` classification remain available for authorized `cookies.txt` use, but they are not advertised on the Home grid.
 
 ## Key Features
 - **Full Video Player Pro:** Custom dark-navy/neon controls, buffered seek bar, `-10s`/`+10s`, speed (`0.5x–2x`), fullscreen + rotate, screen lock/unlock, Share/Delete/Extract Audio, and per-video resume position (`Continue Watching`).
 - **Audio Player Pro + MediaSession:** Playlist (`Play All`), shuffle, repeat (`Off`/`All`/`One`), playback speed, sleep timer (`Off/10/20/30/60m` countdown), background playback + lock-screen/headset notification controls (`media3-session:1.5.1`), mini-player, and automatic skip for missing/corrupt files.
-- **Library Pro:** Persisted Grid/List toggle, search/filter/sort in both views, Item Details sheet (`Copy Link` / `Copy Description`), Multi-select Share & Delete (exact count + total size), Storage Dashboard (totals, free space, top 3 largest, `VidSaver` vs `VidSpot` vs Custom), and `Continue Watching`.
+- **Library Filter Tabs (`All / Videos / Audio`):** Clean selectable filter tabs with exact counts and reconciled sizes (`0 MB` instead of `Auto`), `Free Space` caption, `Photos` tab only when photos exist, `Continue Watching` kept separate without duplication, persisted Grid/List toggle, search/platform filter/sort, Item Details (`Copy Link`/`Copy Description`), and Multi-select Share & Delete.
 - **Ringtone, Wallpaper, Custom Folder & Batch Queue:** Opt-in Ringtone (`WRITE_SETTINGS`), Wallpaper preview (`Home`/`Lock`/`Both`), optional SAF custom download folder (SD card supported), and multi-link Batch Download Queue with duplicate/error isolation.
 - **Quick Download + Fly-to-Library Feedback:** Floating `48dp` download icon directly on the video preview with real quality/size chip (no scrolling), curved fly-to-Library animation, and clear `1..99` / `99+` Library badge.
 
@@ -42,6 +42,18 @@ A clean, honest, reliable **Android video, audio & photo downloader** built with
 - Earlier `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` items remain readable in Library and are never moved or deleted automatically.
 
 ## Changelog
+### v1.7.0 (`versionCode 13`) — Release Polish & Library Filter Redesign
+**English:**
+- **Library `All / Videos / Audio` Filter Tabs:** Removed cluttered Folder Breakdown & Largest Files from the main Library card and replaced them with crisp selectable **`All` / `Videos` / `Audio` (+ `Photos` only when photo downloads exist)** tabs showing exact counts and reconciled sizes. Free Space is now a clean caption line.
+- **Zero-Size `"Auto"` Bug Fixed:** Added `MediaFormatBuilder.formatStorageBytes()` so stored file and category sizes display **`0 MB`** (never `"Auto"`) across Library tabs, cards, grid tiles, multi-select, Item Details, and Audio Player.
+- **`Continue Watching` Deduplication & Session Tab Memory:** Selected media tab persists during the session; `Continue Watching` videos stay separate on `All`/`Videos` without duplicating below (still returned in Search); `Play All` plays audio only on `All`/`Audio`; platform chips now contain only platforms (`All, FB, YT, IG, TT, PIN, DM, X`).
+- **Live Foreground Network Refresh & Polish:** Added `MainActivity.onResume()` calling `refreshNetworkStatus()` so `Online`/`Offline` updates instantly after Airplane/Wi-Fi changes. Expanded English/Urdu strings (`AppStrings`), improved accessibility/TalkBack labels, and aligned `docs/store-listing.txt` with verified claims.
+- **Release Build Prep:** Built both `debug` and `release` APK splits (`arm64-v8a` & `armeabi-v7a`) and ran `lintDebug`. *(Note: personal `keystore.properties` is not configured in repo — release APKs use fallback signing until signed locally.)*
+
+**اردو (خلاصہ):**
+- **لائبریری فلٹر ٹیبز (`سب / ویڈیوز / آڈیو`):** غیر ضروری `Folder Breakdown` ہٹا کر صاف ٹیبز بنائے گئے ہیں جن میں درست تعداد اور کل سائز (`0 MB`، `Auto` نہیں) نظر آتا ہے۔ خالی جگہ نیچے مختصر لائن میں دکھائی جاتی ہے۔
+- **اردو/انگلش اور ایکسیسیبلٹی پالش:** ایپ کے اہم لیبلز مکمل اردو/انگلش میں، `onResume` پر فوری `Online/Offline` اپڈیٹ اور `lintDebug` + ریلیز اے پی کے بلڈ شامل۔
+
 ### v1.6.3 (`versionCode 12`) — Emergency Engine Reset Fix
 **English:**
 - **Full Emergency Engine Reset (`CLEANUP → EXTRACT → INIT → VERSION_CHECK → METADATA_CHECK → READY`):** Safely stops active downloads/fetches (marking tasks `PAUSED`), rescues any stray cookie file, clears ONLY `no_backup/youtubedl-android/` + `vidspot-engine-staging/` + engine SharedPreferences markers synchronously (`.commit()`), resets static `YoutubeDL.initialized`/`FFmpeg.initialized` flags, extracts fresh bundled `R.raw.ytdlp` + Python + FFmpeg, verifies real `libpython.so yt-dlp --version`, and runs a public metadata check when online.

@@ -346,8 +346,11 @@ class MainActivity : ComponentActivity() {
                                         deviceFreeBytes = uiState.deviceFreeBytes,
                                         resumePositions = uiState.resumePositions,
                                         viewMode = uiState.settings.libraryViewMode,
+                                        selectedMediaTab = uiState.selectedLibraryTab,
+                                        strings = strings,
                                         customFolderLabel = uiState.settings.customFolderLabel,
                                         bottomContentPadding = listBottomPad,
+                                        onSelectMediaTab = viewModel::setLibraryMediaTab,
                                         onSetViewMode = viewModel::setLibraryViewMode,
                                         onPauseTask = viewModel::pauseTask,
                                         onResumeTask = viewModel::resumeTask,
@@ -563,6 +566,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshNetworkStatus()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

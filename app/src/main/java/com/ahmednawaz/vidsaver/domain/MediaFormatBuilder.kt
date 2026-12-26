@@ -290,6 +290,15 @@ object MediaFormatBuilder {
 
     fun formatBytes(bytes: Long?): String {
         if (bytes == null || bytes <= 0L) return "Auto"
+        return formatStorageBytes(bytes)
+    }
+
+    /**
+     * Formats actual stored/completed file or category sizes. Zero ALWAYS renders as "0 MB",
+     * never "Auto".
+     */
+    fun formatStorageBytes(bytes: Long?): String {
+        if (bytes == null || bytes <= 0L) return "0 MB"
         val kb = 1024.0
         val mb = kb * 1024.0
         val gb = mb * 1024.0

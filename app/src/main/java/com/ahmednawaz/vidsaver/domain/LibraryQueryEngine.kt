@@ -1,6 +1,7 @@
 package com.ahmednawaz.vidsaver.domain
 
 import com.ahmednawaz.vidsaver.model.HistoryItem
+import com.ahmednawaz.vidsaver.model.LibraryMediaTab
 import com.ahmednawaz.vidsaver.model.LibraryPlatformFilter
 import com.ahmednawaz.vidsaver.model.LibrarySort
 import com.ahmednawaz.vidsaver.model.MediaType
@@ -10,8 +11,8 @@ import com.ahmednawaz.vidsaver.model.StorageDashboard
 import com.ahmednawaz.vidsaver.model.StorageSummary
 
 /**
- * Pure-Kotlin query engine for Library search, platform/media filter chips, sort ordering,
- * multi-select summary, Continue Watching, and Storage Dashboard calculations.
+ * Pure-Kotlin query engine for Library media tabs (All/Videos/Audio/Photos), search,
+ * platform filter chips, sort ordering, multi-select summary, Continue Watching, and storage totals.
  */
 object LibraryQueryEngine {
 
@@ -19,11 +20,26 @@ object LibraryQueryEngine {
         items: List<HistoryItem>,
         query: String,
         platformFilter: LibraryPlatformFilter,
-        sort: LibrarySort
+        sort: LibrarySort,
+        mediaTab: LibraryMediaTab = LibraryMediaTab.ALL,
+        excludeIds: Set<String> = emptySet()
     ): List<HistoryItem> {
         val trimmed = query.trim().lowercase()
 
         val filtered = items.filter { item ->
+            val matchesMediaTab = when (mediaTab) {
+                LibraryMediaTab.ALL -> true
+                LibraryMediaTab.VIDEOS -> item.mediaType == MediaType.VIDEO
+                LibraryMediaTab.AUDIO -> item.mediaType == MediaType.AUDIO
+                LibraryMediaTab.PHOTOS -> item.mediaType == MediaType.PHOTO
+            }
+            if (!matchesMediaTab) return@filter false
+
+            // Avoid duplicating Continue Watching videos in the main list below (but still match in search).
+            if (trimmed.isEmpty() && excludeIds.isNotEmpty() && item.id in excludeIds) {
+                return@filter false
+            }
+
             val matchesPlatform = when (platformFilter) {
                 LibraryPlatformFilter.ALL -> true
                 LibraryPlatformFilter.FACEBOOK -> item.platform == Platform.FACEBOOK

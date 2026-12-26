@@ -51,6 +51,7 @@ sealed class QuickDownloadResult {
 
 data class VidSaverUiState(
     val selectedTab: AppTab = AppTab.HOME,
+    val selectedLibraryTab: com.ahmednawaz.vidsaver.model.LibraryMediaTab = com.ahmednawaz.vidsaver.model.LibraryMediaTab.ALL,
     val engineStatus: EngineStatus = EngineStatus(),
     val urlInput: String = "",
     val detectedPlatform: Platform = Platform.UNKNOWN,
@@ -226,6 +227,16 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                 scrollToEngineSeq = it.scrollToEngineSeq + 1L
             )
         }
+    }
+
+    fun setLibraryMediaTab(tab: com.ahmednawaz.vidsaver.model.LibraryMediaTab) {
+        _uiState.update { it.copy(selectedLibraryTab = tab) }
+    }
+
+    fun refreshNetworkStatus() {
+        val onWifi = networkMonitor.refresh()
+        val online = networkMonitor.isOnline.value
+        _uiState.update { it.copy(isOnline = online, isOnWifi = onWifi) }
     }
 
     fun onUrlInputChange(value: String) {

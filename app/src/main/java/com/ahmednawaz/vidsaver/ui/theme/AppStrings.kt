@@ -26,7 +26,20 @@ data class UiStrings(
     val settingsTitle: String,
     val guideTitle: String,
     val languageLabel: String,
-    val themeAccentLabel: String
+    val themeAccentLabel: String,
+    val mediaTabAll: String,
+    val mediaTabVideos: String,
+    val mediaTabAudio: String,
+    val mediaTabPhotos: String,
+    val freeSpaceLabel: String,
+    val playAllLabel: String,
+    val searchPlaceholder: String,
+    val emptyLibraryTitle: String,
+    val emptyFilteredTitle: String,
+    val onlineLabel: String,
+    val offlineLabel: String,
+    val readyLabel: String,
+    val repairLabel: String
 )
 
 object AppStrings {
@@ -50,7 +63,20 @@ object AppStrings {
         settingsTitle = "Download Settings",
         guideTitle = "How to Download",
         languageLabel = "Language",
-        themeAccentLabel = "Theme Accent"
+        themeAccentLabel = "Theme Accent",
+        mediaTabAll = "All",
+        mediaTabVideos = "Videos",
+        mediaTabAudio = "Audio",
+        mediaTabPhotos = "Photos",
+        freeSpaceLabel = "Free Space",
+        playAllLabel = "Play All",
+        searchPlaceholder = "Search by title, creator, or platform...",
+        emptyLibraryTitle = "No completed files yet",
+        emptyFilteredTitle = "No matching downloads",
+        onlineLabel = "Online",
+        offlineLabel = "Offline",
+        readyLabel = "Ready",
+        repairLabel = "Repair"
     )
 
     private val urdu = UiStrings(
@@ -73,7 +99,20 @@ object AppStrings {
         settingsTitle = "ڈاؤن لوڈ سیٹنگز",
         guideTitle = "ڈاؤن لوڈ کرنے کا طریقہ",
         languageLabel = "زبان",
-        themeAccentLabel = "تھیم رنگ"
+        themeAccentLabel = "تھیم رنگ",
+        mediaTabAll = "سب",
+        mediaTabVideos = "ویڈیوز",
+        mediaTabAudio = "آڈیو",
+        mediaTabPhotos = "تصاویر",
+        freeSpaceLabel = "خالی جگہ",
+        playAllLabel = "سب چلائیں",
+        searchPlaceholder = "نام، تخلیق کار یا پلیٹ فارم سے تلاش کریں...",
+        emptyLibraryTitle = "ابھی کوئی مکمل فائل نہیں",
+        emptyFilteredTitle = "کوئی فائل نہیں ملی",
+        onlineLabel = "آن لائن",
+        offlineLabel = "آف لائن",
+        readyLabel = "تیار",
+        repairLabel = "ریپیئر"
     )
 
     fun forLanguage(language: AppLanguage): UiStrings {
@@ -101,7 +140,20 @@ object AppStrings {
             settingsTitle = target.settingsTitle.ifBlank { english.settingsTitle },
             guideTitle = target.guideTitle.ifBlank { english.guideTitle },
             languageLabel = target.languageLabel.ifBlank { english.languageLabel },
-            themeAccentLabel = target.themeAccentLabel.ifBlank { english.themeAccentLabel }
+            themeAccentLabel = target.themeAccentLabel.ifBlank { english.themeAccentLabel },
+            mediaTabAll = target.mediaTabAll.ifBlank { english.mediaTabAll },
+            mediaTabVideos = target.mediaTabVideos.ifBlank { english.mediaTabVideos },
+            mediaTabAudio = target.mediaTabAudio.ifBlank { english.mediaTabAudio },
+            mediaTabPhotos = target.mediaTabPhotos.ifBlank { english.mediaTabPhotos },
+            freeSpaceLabel = target.freeSpaceLabel.ifBlank { english.freeSpaceLabel },
+            playAllLabel = target.playAllLabel.ifBlank { english.playAllLabel },
+            searchPlaceholder = target.searchPlaceholder.ifBlank { english.searchPlaceholder },
+            emptyLibraryTitle = target.emptyLibraryTitle.ifBlank { english.emptyLibraryTitle },
+            emptyFilteredTitle = target.emptyFilteredTitle.ifBlank { english.emptyFilteredTitle },
+            onlineLabel = target.onlineLabel.ifBlank { english.onlineLabel },
+            offlineLabel = target.offlineLabel.ifBlank { english.offlineLabel },
+            readyLabel = target.readyLabel.ifBlank { english.readyLabel },
+            repairLabel = target.repairLabel.ifBlank { english.repairLabel }
         )
     }
 }

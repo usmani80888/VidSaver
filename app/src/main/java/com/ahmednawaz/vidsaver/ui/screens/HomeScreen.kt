@@ -164,6 +164,7 @@ fun HomeScreen(
             ProHeaderBar(
                 engineStatus = uiState.engineStatus,
                 isOnline = uiState.isOnline,
+                strings = strings,
                 accentColor = accentColor,
                 onBackClick = if (uiState.mediaInfo != null) onClearClick else null,
                 onGuideClick = onOpenGuide,
@@ -479,6 +480,7 @@ fun HomeScreen(
 private fun ProHeaderBar(
     engineStatus: EngineStatus,
     isOnline: Boolean,
+    strings: UiStrings,
     accentColor: Color,
     onBackClick: (() -> Unit)?,
     onGuideClick: () -> Unit,
@@ -496,7 +498,7 @@ private fun ProHeaderBar(
                 IconButton(
                     onClick = onBackClick,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(SurfaceElevated)
                 ) {
@@ -537,7 +539,7 @@ private fun ProHeaderBar(
                             )
                             Spacer(Modifier.width(3.dp))
                             Text(
-                                text = if (isOnline) "Online" else "Offline",
+                                text = if (isOnline) strings.onlineLabel else strings.offlineLabel,
                                 color = netColor,
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.Bold
@@ -557,24 +559,24 @@ private fun ProHeaderBar(
             IconButton(
                 onClick = onGuideClick,
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
                     .background(SurfaceElevated)
             ) {
                 Icon(
                     Icons.AutoMirrored.Rounded.HelpOutline,
-                    contentDescription = "How to Download",
+                    contentDescription = strings.guideTitle,
                     tint = CyanBright,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
 
             val (statusText, statusColor) = when (engineStatus.state) {
                 com.ahmednawaz.vidsaver.model.EngineHealthState.READY,
-                com.ahmednawaz.vidsaver.model.EngineHealthState.UPDATE_FAILED_WORKING_ENGINE_KEPT -> "Ready" to accentColor
+                com.ahmednawaz.vidsaver.model.EngineHealthState.UPDATE_FAILED_WORKING_ENGINE_KEPT -> strings.readyLabel to accentColor
                 com.ahmednawaz.vidsaver.model.EngineHealthState.UPDATING -> "Updating" to CyanBright
                 com.ahmednawaz.vidsaver.model.EngineHealthState.REPAIRING -> "Repairing" to AudioAmber
-                com.ahmednawaz.vidsaver.model.EngineHealthState.NEEDS_REPAIR -> "Repair" to WarmOrange
+                com.ahmednawaz.vidsaver.model.EngineHealthState.NEEDS_REPAIR -> strings.repairLabel to WarmOrange
             }
             Surface(
                 color = statusColor.copy(alpha = 0.14f),

@@ -116,7 +116,7 @@ fun LibraryItemDetailsDialog(
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         DetailRow("Platform", item.platform.displayName)
                         DetailRow("Type / Quality", "${item.mediaType.name} • ${item.qualityTag} (${item.extension.uppercase()})")
-                        DetailRow("File Size", MediaFormatBuilder.formatBytes(item.sizeBytes))
+                        DetailRow("File Size", MediaFormatBuilder.formatStorageBytes(item.sizeBytes))
                         if (item.durationSeconds > 0L) {
                             DetailRow("Duration", LinkDetector.formatDuration(item.durationSeconds))
                         }
@@ -413,7 +413,7 @@ fun MultiDeleteConfirmDialog(
         },
         text = {
             Text(
-                text = "This will remove $count selected file${if (count == 1) "" else "s"} (${MediaFormatBuilder.formatBytes(totalBytes)}) from your phone and Library.",
+                text = "This will remove $count selected file${if (count == 1) "" else "s"} (${MediaFormatBuilder.formatStorageBytes(totalBytes)}) from your phone and Library.",
                 color = TextSecondary
             )
         },

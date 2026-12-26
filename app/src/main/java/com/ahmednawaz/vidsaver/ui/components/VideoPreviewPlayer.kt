@@ -75,6 +75,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -100,6 +101,7 @@ import kotlinx.coroutines.delay
  * - Share, Delete (with confirmation), Extract Audio actions (when backed by a Library item)
  * - Per-video resume position save/restore without stretching 9:16 or 16:9 videos
  */
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun VideoPreviewDialog(
     title: String,

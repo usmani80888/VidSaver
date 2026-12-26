@@ -242,7 +242,7 @@ fun FullAudioPlayerDialog(
                             append(item.qualityTag)
                             if (item.sizeBytes > 0L) {
                                 append(" • ")
-                                append(MediaFormatBuilder.formatBytes(item.sizeBytes))
+                                append(MediaFormatBuilder.formatStorageBytes(item.sizeBytes))
                             }
                         },
                         color = TextSecondary,

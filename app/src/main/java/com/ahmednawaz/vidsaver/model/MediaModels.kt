@@ -270,6 +270,13 @@ enum class LibrarySort(val label: String) {
     NAME_AZ("Name A-Z")
 }
 
+enum class LibraryMediaTab {
+    ALL,
+    VIDEOS,
+    AUDIO,
+    PHOTOS
+}
+
 enum class LibraryPlatformFilter(val label: String) {
     ALL("All"),
     FACEBOOK("Facebook"),
@@ -280,7 +287,13 @@ enum class LibraryPlatformFilter(val label: String) {
     DAILYMOTION("Dailymotion"),
     X("X"),
     AUDIO("Audio"),
-    PHOTOS("Photos")
+    PHOTOS("Photos");
+
+    companion object {
+        val platformChips: List<LibraryPlatformFilter> = listOf(
+            ALL, FACEBOOK, YOUTUBE, INSTAGRAM, TIKTOK, PINTEREST, DAILYMOTION, X
+        )
+    }
 }
 
 data class StorageSummary(
