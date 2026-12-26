@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Single-color silhouette for Android 13+ themed monochrome launcher icons -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,20 C39.64,20 28,31.64 28,46 C28,62.8 46.5,79.2 52.1,84.0 C53.19,84.93 54.81,84.93 55.9,84.0 C61.5,79.2 80,62.8 80,46 C80,31.64 68.36,20 54,20 Z M54,30 C62.84,30 70,37.16 70,46 C70,54.84 62.84,62 54,62 C45.16,62 38,54.84 38,46 C38,37.16 45.16,30 54,30 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48.5,38.2 C48.5,36.8 50.0,35.95 51.2,36.68 L63.0,44.0 C64.15,44.71 64.15,46.39 63.0,47.1 L51.2,54.42 C50.0,55.15 48.5,54.3 48.5,52.9 Z" />
+</vector>

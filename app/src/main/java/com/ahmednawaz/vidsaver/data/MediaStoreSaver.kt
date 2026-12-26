@@ -14,7 +14,7 @@ import java.io.FileOutputStream
 
 object MediaStoreSaver {
 
-    private const val FOLDER_NAME = "VidSaver"
+    private const val FOLDER_NAME = "VidSpot"
 
     data class SavedMedia(
         val uri: Uri,
@@ -29,7 +29,7 @@ object MediaStoreSaver {
         extension: String,
         mediaType: MediaType
     ): SavedMedia {
-        val safeBase = sanitizeCustomBaseName(displayTitle, fallback = "VidSaver_${System.currentTimeMillis()}")
+        val safeBase = sanitizeCustomBaseName(displayTitle, fallback = "VidSpot_${System.currentTimeMillis()}")
         val cleanExt = extension.lowercase().trimStart('.')
         val mimeType = when (cleanExt) {
             "mp3" -> "audio/mpeg"
@@ -162,14 +162,14 @@ object MediaStoreSaver {
             .replace(Regex("""\.(?:mp4|mkv|webm|mp3|m4a|jpg|jpeg|png|webp)$""", RegexOption.IGNORE_CASE), "")
             .trim()
             .trim('.')
-        return sanitized.ifBlank { sanitizeFilename(fallback).ifBlank { "VidSaver_Media" } }
+        return sanitized.ifBlank { sanitizeFilename(fallback).ifBlank { "VidSpot_Media" } }
     }
 
     /**
      * Resolves filename collisions cleanly: "reel.mp4" -> "reel (1).mp4" -> "reel (2).mp4".
      */
     fun resolveCollisionName(baseName: String, extension: String, existingNames: Set<String>): String {
-        val cleanBase = sanitizeCustomBaseName(baseName, "VidSaver_Media")
+        val cleanBase = sanitizeCustomBaseName(baseName, "VidSpot_Media")
         val cleanExt = extension.lowercase().trimStart('.')
         val lowerExisting = existingNames.map { it.lowercase() }.toSet()
 

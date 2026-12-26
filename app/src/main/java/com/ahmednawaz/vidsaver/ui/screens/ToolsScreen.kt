@@ -63,6 +63,7 @@ import com.ahmednawaz.vidsaver.model.ThemeAccent
 import com.ahmednawaz.vidsaver.ui.VidSaverUiState
 import com.ahmednawaz.vidsaver.ui.components.GlassCard
 import com.ahmednawaz.vidsaver.ui.components.GradientActionButton
+import com.ahmednawaz.vidsaver.ui.components.VidSpotLogoMark
 import com.ahmednawaz.vidsaver.ui.theme.AudioAmber
 import com.ahmednawaz.vidsaver.ui.theme.AudioAmberSoft
 import com.ahmednawaz.vidsaver.ui.theme.AudioGold
@@ -749,22 +750,17 @@ fun ToolsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(PurpleBright.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Info, null, tint = PurpleBright, modifier = Modifier.size(18.dp))
-                        }
+                        VidSpotLogoMark(
+                            modifier = Modifier.size(40.dp),
+                            cornerRadius = 12.dp
+                        )
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "About VidSaver PRO",
+                                text = "About VidSpot",
                                 color = TextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.ExtraBold
                             )
                             Text(
                                 text = "v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
@@ -774,6 +770,13 @@ fun ToolsScreen(
                             )
                         }
                     }
+
+                    Text(
+                        text = "Save public videos, reels and MP3 audio in HD. Fast library, offline converter.",
+                        color = TextPrimary.copy(alpha = 0.90f),
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp
+                    )
 
                     Surface(
                         color = SurfaceElevated,
@@ -786,9 +789,10 @@ fun ToolsScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             AboutMetaRow("yt-dlp Engine", engineVer)
-                            AboutMetaRow("Video Folder", "Movies/VidSaver")
-                            AboutMetaRow("Audio Folder", "Music/VidSaver")
-                            AboutMetaRow("Photo Folder", "Pictures/VidSaver")
+                            AboutMetaRow("Video Folder", "Movies/VidSpot")
+                            AboutMetaRow("Audio Folder", "Music/VidSpot")
+                            AboutMetaRow("Photo Folder", "Pictures/VidSpot")
+                            AboutMetaRow("Tested Apps", "FB, IG, YT, TikTok, X, DM, PIN")
                             AboutMetaRow("Last Error", uiState.lastErrorCategory ?: "None")
                         }
                     }
@@ -817,10 +821,16 @@ fun ToolsScreen(
                     }
 
                     Text(
-                        text = "Privacy: No account, no analytics, and no tracking. Imported cookies stay strictly on this device and are redacted from diagnostics. Only download content you have the right to save.",
+                        text = "Privacy & Responsible Use: No account, no analytics, and no ads. Imported cookies stay strictly on this device and are redacted from diagnostics. Only download content you own or have permission to save. Earlier VidSaver downloads remain accessible in Library.",
                         color = TextSecondary,
                         fontSize = 10.5.sp,
                         lineHeight = 15.sp
+                    )
+                    Text(
+                        text = "VidSpot is an independent app and is not affiliated with or endorsed by Facebook, Instagram, YouTube, TikTok, X, Dailymotion, Pinterest, or any other social media platform.",
+                        color = TextSecondary.copy(alpha = 0.85f),
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp
                     )
                 }
             }

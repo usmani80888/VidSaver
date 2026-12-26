@@ -1,45 +1,61 @@
-# VidSaver PRO (English / Urdu) — v1.5.0
+# VidSpot (English / Urdu) — v1.5.1
+
+**VidSpot: Video Downloader** — *Save public videos, reels and MP3 audio in HD. Fast library, offline converter.*
 
 A clean, honest, reliable **Android video, audio & photo downloader** built with **Kotlin, Jetpack Compose, Material 3, Media3 ExoPlayer, youtubedl-android (`yt-dlp 2026.12.12`), and bundled FFmpeg**.
 
 ## Direct Android APK Downloads
 
 - **64-bit APK (Recommended — Samsung, Infinix, Tecno, Vivo, Oppo, Xiaomi, Pixel):**  
-  [Download VidSaver-EN-PRO-arm64-64bit.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSaver-EN-PRO-arm64-64bit.apk)
+  [Download VidSpot-1.5.1-arm64-v8a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.5.1-arm64-v8a.apk)
 - **32-bit APK (Older Android phones only):**  
-  [Download VidSaver-EN-PRO-armv7-32bit.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSaver-EN-PRO-armv7-32bit.apk)
+  [Download VidSpot-1.5.1-armeabi-v7a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.5.1-armeabi-v7a.apk)
+
+> Existing `VidSaver` installs update **in place** (`applicationId = com.ahmednawaz.vidsaver` is intentionally preserved). Earlier downloads in `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` remain visible, playable, shareable, and duplicate-protected.
 
 ### How to Install on Android
-1. Tap **`Download VidSaver-EN-PRO-arm64-64bit.apk`** above on your phone.
-2. Open **Files / Downloads** and tap the downloaded `.apk` file.
+1. Download **`VidSpot-1.5.1-arm64-v8a.apk`** (or `armeabi-v7a` for older 32-bit devices).
+2. Open **Files / Downloads** and tap the `.apk` file.
 3. If Android asks for permission, tap **Settings → Install unknown apps → Allow**.
-4. Tap **Install**, open **VidSaver** once, and then tap **Share → VidSaver** from **Facebook**, **YouTube**, **Instagram**, or **TikTok**.
+4. Tap **Install**, open **VidSpot** once, and then tap **Share → VidSpot** from any supported social app.
 
-## Verified Platforms (Live `yt-dlp 2026.12.12` Matrix)
-- **Primary Row:** **Facebook**, **YouTube**, **Instagram**, **TikTok**
-- **Verified Extra Platforms:** **Pinterest**, **Dailymotion**, **X (Twitter)**
+## Supported Platforms (Live `yt-dlp 2026.12.12` Matrix)
+- **Home 4 × 2 Grid (Verified + Web Link):**
+  - **Row 1:** **Facebook**, **Instagram**, **YouTube**, **TikTok**
+  - **Row 2:** **X (Twitter)**, **Dailymotion**, **Pinterest**, **Web Link** (generic public media fallback)
 - **Generic Public Link Mode:** Any valid public media link supported by `yt-dlp` is attempted honestly as **Web Video** (or its extractor name).
-- **Hidden From Home UI (Login Required Anonymously):** **Vimeo** and **Reddit** still have URL detection + accurate `Login Required` classification for users who import their own `cookies.txt`, but are **not** advertised as one-tap Home cards until anonymous public access succeeds.
+- **Hidden From Home UI (Anonymous Access Blocked / Login Required):**
+  - **Snapchat:** URL detection, `/@user/spotlight/<id>` normalization, and tests are included, **but** anonymous public Spotlight requests currently return `HTTP 403` with anti-bot challenges, so Snapchat is hidden from the Home grid and excluded from supported claims until anonymous public access passes honestly.
+  - **Vimeo & Reddit:** Detection and accurate `Login Required` classification remain available for authorized `cookies.txt` use, but they are not advertised on the Home grid.
 
 ## Key Features
-- **Real 2K / 4K Qualities Only:** Shows `2160p (4K)` and `1440p (2K)` strictly when the source stream actually provides them (never fake upscaling).
-- **Photo / Image Downloads:** Saves genuine public image posts (e.g., Instagram photo posts, direct image URLs) to **`Pictures/VidSaver`** via MediaStore.
-- **Optional Rename Before Download:** Sanitized custom filenames with automatic extension preservation and collision handling (`name (1).mp4`, `name (2).mp4`).
-- **In-App How-to-Download Guide:** Covers Share Sheet flow, paste flow, save folders, and `Login Required` / `Rate Limited` guidance.
-- **Theme Accent & English / Urdu (RTL):** Dark navy base with **Neon Green / Cyan / Purple / Orange** accents and starter **English / اردو** switching with automatic English fallback.
-- **Full v1.4 Reliability Suite:** Foreground download service with notification controls, duplicate protection, Library search/sort/platform filters/storage summary, persistent Download Settings (default quality, Wi-Fi only, parallel limit 1/2/3), and redacted diagnostics.
+- **Original VidSpot Identity:** Location-pin / spot + play triangle + download chevron icon with Android 13+ monochrome themed icon support, dark navy + neon green/cyan glass UI, and zero `PRO` clutter.
+- **Real 2K / 4K Qualities Only:** Shows `2160p (4K)` and `1440p (2K)` strictly when the source stream truly provides them (never fake upscaling).
+- **Photo / Image Downloads:** Saves genuine public image posts to **`Pictures/VidSpot`** via MediaStore.
+- **Optional Rename Before Download:** Sanitized custom filenames with extension preservation and collision handling (`name (1).mp4`).
+- **In-App Guide, Settings & Urdu (RTL):** Quick Guide, Theme Accent picker, starter **English / اردو (`RTL`)** switching, default quality, Wi-Fi-only queue, parallel download limit (1/2/3), and redacted diagnostics.
+- **Reliable Download Manager:** Foreground service with Pause/Resume/Cancel notification controls, duplicate protection across legacy `VidSaver` and new `VidSpot` entries, Library search/sort/platform filters, real storage summary, and offline FFmpeg MP3/M4A converter.
+
+## Save Folders
+- **Videos (MP4):** `Movies/VidSpot`
+- **Audio (MP3 / M4A):** `Music/VidSpot`
+- **Photos (JPG / PNG / WebP):** `Pictures/VidSpot`
+- Earlier `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` items remain readable in Library and are never moved or deleted automatically.
 
 ## Changelog
+### v1.5.1 (`versionCode 7`) — VidSpot Rebrand + 4 × 2 Platform Grid
+- Rebranded all user-visible surfaces from **VidSaver PRO** to **VidSpot** (launcher label, Share Sheet label, header, hero, guide, About card, notifications, diagnostics, and APK names). Removed visible `PRO` badges.
+- Created original **VidSpot** adaptive launcher icon (`neon green → cyan` pin/spot + play triangle + download chevron), Android 13+ monochrome icon, and reusable `VidSpotLogoMark()` Compose mark.
+- Added `docs/store-listing.txt` and expanded **About VidSpot** with approved description, tested platform list, folders, privacy/responsible-use note, and non-affiliation disclaimer.
+- Replaced the Home icon strip with a clean **`4 × 2` grid** (**Facebook | Instagram | YouTube | TikTok** / **X | Dailymotion | Pinterest | Web Link**) with custom vector/Canvas icons and tap-to-focus link hints (no in-app browser).
+- Added **`Platform.SNAPCHAT`** detection, `/@user/spotlight/<id>` normalization, tracking-parameter stripping (`sc_referrer`, `share_id`), and unit tests. Kept Snapchat hidden from supported claims because live anonymous Spotlight tests returned `HTTP 403` + anti-bot CSP headers.
+- Switched new MediaStore saves to **`Movies/VidSpot`**, **`Music/VidSpot`**, and **`Pictures/VidSpot`** while preserving full Library and duplicate-detection compatibility with existing `VidSaver` downloads.
+
 ### v1.5.0 (`versionCode 6`) — More Platforms, Same Honesty
-- Promoted **TikTok** to the primary Home row (`FB • YT • IG • TT`) with custom Canvas-drawn icon.
-- Added detection, branding, and unit tests for **Pinterest**, **Dailymotion**, **Vimeo**, **X (Twitter)**, **Reddit**, and generic **Web Video** links (showing Home UI cards **only** for live-verified anonymous platforms).
-- Added **`MediaType.PHOTO`** saving to **`Pictures/VidSaver`** via MediaStore (never offered on video-only posts).
-- Fixed `1080p` tier band overlap (`800..1249`) and added real **`1440p (2K)`** and **`2160p (4K)`** tiers.
-- Added optional **Save As (Rename)** before download with sanitization and collision resolution.
-- Added in-app **How to Download Guide**, **Theme Accent** picker, and starter **English / Urdu (`RTL`)** language toggle.
+- Promoted **TikTok** to primary row, added verified **Pinterest**, **Dailymotion**, **X (Twitter)**, generic **Web Video**, `MediaType.PHOTO`, real `1440p`/`2160p` tiers, optional rename, Guide dialog, Theme Accent picker, and starter English/Urdu (`RTL`).
 
 ### v1.4.0 (`versionCode 5`)
-- Foreground download service, duplicate protection, Library search/sort/filters/storage summary, measured bottom nav overlap fix, Download Settings, redacted diagnostics, and optional release signing config.
+- Foreground download service, duplicate protection, Library search/sort/filters/storage summary, bottom nav overlap fix, Download Settings, redacted diagnostics, and optional release signing config.
 
 ### v1.3.0 (`versionCode 4`)
 - Reference-matched clean Main Screen, centralized `AppDownloadManager` + `TaskStore`, 3-section Library, and `Library (N)` nav badge.
@@ -55,5 +71,5 @@ A clean, honest, reliable **Android video, audio & photo downloader** built with
 gradle testDebugUnitTest assembleDebug --no-daemon -Dkotlin.daemon.jvm.options=-Xmx1536m
 ```
 
-## Privacy & Notice
-No account, no analytics, no ads, and no tracking. Cookies stay strictly on-device in app-private no-backup storage. VidSaver does not bypass private accounts, DRM, paywalls, or login walls.
+## Privacy & Non-Affiliation Notice
+No account, no analytics, no ads, and no tracking. Imported cookies stay strictly on-device in app-private no-backup storage. VidSpot does not bypass private accounts, DRM, paywalls, or login walls. Only download or convert content you own or have permission to save. VidSpot is an independent app and is not affiliated with or endorsed by Facebook, Instagram, YouTube, TikTok, X, Dailymotion, Pinterest, Snapchat, or any other social media platform.

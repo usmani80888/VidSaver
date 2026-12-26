@@ -86,8 +86,8 @@ object EngineDiagnostics {
         hasAuthorizedCookies: Boolean
     ): String {
         val raw = buildString {
-            appendLine("VidSaver PRO Diagnostics")
-            appendLine("------------------------")
+            appendLine("VidSpot Diagnostics")
+            appendLine("-------------------")
             appendLine("App Version: $appVersion ($versionCode)")
             appendLine("yt-dlp Engine: ${ytdlpVersion?.ifBlank { "unknown" } ?: "unknown"}")
             appendLine("Android: $androidVersion (API $sdkInt)")
@@ -98,7 +98,7 @@ object EngineDiagnostics {
             appendLine("Active/Queued Tasks: $activeCount")
             appendLine("Completed Library Items: $completedCount")
             appendLine("Cookies Imported: ${if (hasAuthorizedCookies) "Yes (stored on-device)" else "No"}")
-            append("Folders: Movies/VidSaver, Music/VidSaver")
+            append("Folders: Movies/VidSpot, Music/VidSpot, Pictures/VidSpot")
         }
         return redactSecrets(raw)
     }

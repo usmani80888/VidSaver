@@ -438,7 +438,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                         it.copy(
                             isConvertingLocal = false,
                             convertProgress = 100f,
-                            convertStatus = "Saved to Music/VidSaver (${item.qualityTag})"
+                            convertStatus = "Saved to Music/VidSpot (${item.qualityTag})"
                         )
                     }
                 },

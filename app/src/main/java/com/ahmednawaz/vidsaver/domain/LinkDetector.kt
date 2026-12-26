@@ -15,12 +15,18 @@ object LinkDetector {
         RegexOption.IGNORE_CASE
     )
 
+    private val snapchatUserSpotlightRegex = Regex(
+        """/@[^/]+/spotlight/([A-Za-z0-9_-]+)""",
+        RegexOption.IGNORE_CASE
+    )
+
     private val imageExtRegex = Regex("""\.(?:jpg|jpeg|png|webp)(?:\?.*)?$""", RegexOption.IGNORE_CASE)
 
     private val trackingParams = setOf(
         "igsh", "igshid", "utm_source", "utm_medium", "utm_campaign",
         "utm_term", "utm_content", "fbclid", "si", "feature", "rdid",
-        "share_url", "s", "t", "invite_code", "sfo", "ref_src", "ref_url"
+        "share_url", "s", "t", "invite_code", "sfo", "ref_src", "ref_url",
+        "sc_referrer", "share_id"
     )
 
     /**
@@ -63,6 +69,11 @@ object LinkDetector {
             host == "tiktok.com" ||
                 host.endsWith(".tiktok.com") -> Platform.TIKTOK
 
+            host == "snapchat.com" ||
+                host.endsWith(".snapchat.com") ||
+                host == "t.snapchat.com" ||
+                host == "story.snapchat.com" -> Platform.SNAPCHAT
+
             host == "pinterest.com" ||
                 host.startsWith("pinterest.") ||
                 host.endsWith(".pinterest.com") ||
@@ -100,8 +111,7 @@ object LinkDetector {
 
     /**
      * Canonicalizes social URLs by stripping tracking parameters and converting
-     * alternate Instagram paths (/reels/, /username/reel/, /tv/, instagr.am)
-     * into standard URLs that extractors handle reliably.
+     * alternate Instagram and Snapchat Spotlight paths into standard extractor URLs.
      */
     fun normalizeUrl(rawUrl: String): String {
         val trimmed = extractUrl(rawUrl) ?: rawUrl.trim()
@@ -122,8 +132,17 @@ object LinkDetector {
             return stripTrackingParams(trimmed)
         }
 
+        if (platform == Platform.SNAPCHAT) {
+            val path = runCatching { URI(trimmed).path.orEmpty() }.getOrDefault("")
+            val spotMatch = snapchatUserSpotlightRegex.find(path)
+            if (spotMatch != null) {
+                val id = spotMatch.groupValues[1]
+                return "https://www.snapchat.com/spotlight/$id"
+            }
+            return stripTrackingParams(trimmed)
+        }
+
         if (platform == Platform.X) {
-            // Normalize fxtwitter/vxtwitter/mobile.twitter to canonical x.com
             val cleaned = stripTrackingParams(trimmed)
                 .replace(Regex("https?://(?:mobile\\.)?(?:twitter|fxtwitter|vxtwitter)\\.com/", RegexOption.IGNORE_CASE), "https://x.com/")
             return cleaned
@@ -189,6 +208,11 @@ object LinkDetector {
                 else -> "Instagram Media"
             }
             Platform.TIKTOK -> "TikTok Video"
+            Platform.SNAPCHAT -> when {
+                "/spotlight/" in lower -> "Snapchat Spotlight"
+                "/add/" in lower || "/@" in lower -> "Snapchat Profile"
+                else -> "Snapchat Link"
+            }
             Platform.PINTEREST -> if (isDirectImageUrl(url)) "Pinterest Photo" else "Pinterest Pin"
             Platform.DAILYMOTION -> "Dailymotion Video"
             Platform.VIMEO -> "Vimeo Video"

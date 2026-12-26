@@ -49,6 +49,7 @@ val DailymotionBlue = Color(0xFF0066DC)
 val VimeoCyan = Color(0xFF1AB7EA)
 val XSlate = Color(0xFFE2E8F0)
 val RedditOrange = Color(0xFFFF4500)
+val SnapchatYellow = Color(0xFFFFFC00)
 val WhatsAppGreen = Color(0xFF25D366)
 
 val TextPrimary = Color(0xFFF8FAFC)

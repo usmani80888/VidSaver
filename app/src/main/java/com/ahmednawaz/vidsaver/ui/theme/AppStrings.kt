@@ -3,7 +3,7 @@ package com.ahmednawaz.vidsaver.ui.theme
 import com.ahmednawaz.vidsaver.model.AppLanguage
 
 /**
- * Lightweight English/Urdu string bundle for v1.5.0.
+ * Lightweight English/Urdu string bundle for VidSpot.
  * Any unfinished Urdu entry falls back to English automatically — never blank.
  */
 data class UiStrings(
@@ -35,15 +35,15 @@ object AppStrings {
         tabLibrary = "Library",
         tabConverter = "Converter",
         heroTitle = "Download Videos\nfrom Social Media",
-        heroSubtitle = "Auto Detect • Facebook • YouTube • Instagram • TikTok",
+        heroSubtitle = "FB • IG • YT • TikTok • X • Dailymotion • Pinterest",
         smartLinkDetector = "Smart Link Detector",
         pastePlaceholder = "Paste or Share Link Here...",
         pasteButton = "Paste",
         detectButton = "Detect & Load Video",
         detectingFormats = "Detecting formats...",
         shareFlowTitle = "1-Tap Share Sheet Flow",
-        step1 = "Tap Share on any Facebook, YouTube, Instagram, or TikTok video",
-        step2 = "Pick VidSaver right next to WhatsApp in the Share Sheet",
+        step1 = "Tap Share on any public Facebook, Instagram, YouTube, TikTok, X, Dailymotion or Pinterest post",
+        step2 = "Pick VidSpot right next to WhatsApp in the Share Sheet",
         step3 = "App auto-detects the format & shows real MP4 / MP3 / Photo options",
         libraryTitle = "Library",
         converterTitle = "Audio Converter",
@@ -58,15 +58,15 @@ object AppStrings {
         tabLibrary = "لائبریری",
         tabConverter = "کنورٹر",
         heroTitle = "سوشل میڈیا سے\nویڈیوز ڈاؤن لوڈ کریں",
-        heroSubtitle = "خودکار شناخت • Facebook • YouTube • Instagram • TikTok",
+        heroSubtitle = "FB • IG • YT • TikTok • X • Dailymotion • Pinterest",
         smartLinkDetector = "سمارٹ لنک ڈیٹیکٹر",
         pastePlaceholder = "یہاں لنک پیسٹ یا شیئر کریں...",
         pasteButton = "پیسٹ",
         detectButton = "لنک ڈیٹیکٹ کریں",
         detectingFormats = "فارمیٹس تلاش کیے جا رہے ہیں...",
         shareFlowTitle = "1-ٹیپ شیئر شیٹ طریقہ",
-        step1 = "Facebook، YouTube، Instagram یا TikTok ویڈیو پر Share دبائیں",
-        step2 = "Share Sheet میں WhatsApp کے ساتھ VidSaver منتخب کریں",
+        step1 = "Facebook، Instagram، YouTube، TikTok، X، Dailymotion یا Pinterest پر Share دبائیں",
+        step2 = "Share Sheet میں WhatsApp کے ساتھ VidSpot منتخب کریں",
         step3 = "ایپ خودکار طریقے سے MP4، MP3 یا Photo آپشنز دکھائے گی",
         libraryTitle = "لائبریری",
         converterTitle = "آڈیو کنورٹر",
@@ -81,7 +81,6 @@ object AppStrings {
             AppLanguage.ENGLISH -> english
             AppLanguage.URDU -> urdu
         }
-        // Guarantee zero blank strings by falling back to English field-by-field
         return UiStrings(
             tabDownload = target.tabDownload.ifBlank { english.tabDownload },
             tabLibrary = target.tabLibrary.ifBlank { english.tabLibrary },

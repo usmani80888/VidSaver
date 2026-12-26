@@ -1,0 +1,104 @@
+TITLE
+VidSpot: Video Downloader
+
+SHORT DESCRIPTION
+Save public videos, reels and MP3 audio in HD. Fast library, offline converter.
+
+FULL DESCRIPTION
+VidSpot is a clean video downloader and offline media library for
+saving public videos and reels from Facebook, Instagram, TikTok and
+YouTube to your phone. Paste a supported public link or share it to
+VidSpot, preview the video, choose the real available quality, and
+save it for offline watching.
+
+No account. No clutter. Honest quality, file size, speed and progress.
+
+SUPPORTED SOCIAL MEDIA APPS
+• Facebook public videos, reels and Watch links
+• Instagram public reels, posts and IGTV links
+• TikTok public video links
+• YouTube public videos and Shorts links
+• X (Twitter) public video posts
+• Dailymotion public videos
+• Pinterest public video pins and image pins
+• Other supported public web-video links
+
+Availability can change when a platform changes its website or access
+rules. VidSpot only saves content that is publicly accessible or that
+you are authorized to access. (Note: Snapchat public links currently
+return HTTP 403 anonymously and are not claimed as supported.)
+
+SAVE PUBLIC VIDEOS AND REELS
+• Share a public Facebook, Instagram, TikTok, YouTube, X, Dailymotion
+  or Pinterest link directly to VidSpot from the app
+• Smart link detection cleans copied links and removes tracking text
+• Preview the thumbnail, title, duration and available formats first
+• Choose only real qualities offered by the source, up to 1080p Full
+  HD, 1440p 2K and 2160p 4K when truly available
+• Download genuine public photo posts to Pictures/VidSpot
+• See the estimated file size before you download
+• Optional custom filename before downloading
+• Save videos in MP4 format to your phone gallery
+
+DOWNLOAD MANAGER YOU CAN TRUST
+This video downloader keeps every transfer organized and visible.
+• Background downloads continue while you use other parts of the app
+  and via silent foreground notification controls
+• Real progress, downloaded size, speed and remaining time
+• Pause, resume, cancel and retry downloads
+• Duplicate protection helps stop the same video being saved twice
+• Clear error messages explain network, private, login-required,
+  rate-limit and unavailable-video problems
+• Interrupted downloads can be restored safely after the app restarts
+
+VIDEO TO MP3 AND M4A
+• Extract MP3 320 kbps, MP3 192 kbps or M4A audio from supported
+  public videos
+• Convert a video already saved on your phone into MP3 or M4A
+• Offline converter works on your device without uploading your file
+• Extract audio again from a completed video in your library
+
+YOUR OFFLINE LIBRARY
+• Separate Downloading, Completed and Failed sections
+• Search, filter and sort your saved videos, audio and photos
+• Built-in player for previewing and watching downloaded videos
+• Share or delete completed files from inside the app
+• Storage summary helps you see how much space your media uses
+• Saved videos appear in Movies/VidSpot, audio in Music/VidSpot and
+  photos in Pictures/VidSpot
+
+DOWNLOAD SETTINGS
+• Choose your preferred download quality
+• Wi-Fi-only option helps protect mobile data
+• Control how many downloads run at the same time (1 / 2 / 3)
+• Choose your dark-navy theme accent and English / Urdu (RTL) language
+• Engine diagnostics help identify and fix download problems
+
+PRIVATE BY DESIGN
+• Downloads and conversion happen on your device
+• No VidSpot account is required
+• No analytics or advertising trackers are built into the app
+• Optional authorized cookies stay on your device and can be removed
+• VidSpot does not bypass private accounts, DRM, paywalls or login
+  walls
+
+HOW TO USE
+1. Open a public video in Facebook, Instagram, TikTok, YouTube, X,
+   Dailymotion or Pinterest and tap Share, or copy its link.
+2. Choose VidSpot, or paste the link on the Download screen.
+3. Preview the video and select a real available quality, audio format
+   or photo option.
+4. Track progress in Library, then watch or listen offline anytime.
+
+RESPONSIBLE USE
+Only download or convert content that you own or have permission to
+save. Availability and quality depend on the source and your network
+connection. Facebook, Instagram, TikTok, YouTube, X, Dailymotion,
+Pinterest and all other platform names belong to their respective
+owners. VidSpot is an independent app and is not affiliated with or
+endorsed by Facebook, Instagram, TikTok, YouTube, X, Dailymotion,
+Pinterest or any other social media platform.
+
+VidSpot is the video downloader for people who want real quality,
+clear progress and every saved public video organized in one clean
+offline library.

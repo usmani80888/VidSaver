@@ -88,6 +88,7 @@ import com.ahmednawaz.vidsaver.ui.theme.NeonGreen
 import com.ahmednawaz.vidsaver.ui.theme.PinterestRed
 import com.ahmednawaz.vidsaver.ui.theme.PurpleBright
 import com.ahmednawaz.vidsaver.ui.theme.RedditOrange
+import com.ahmednawaz.vidsaver.ui.theme.SnapchatYellow
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceCardHigh
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceDark
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceElevated
@@ -111,8 +112,90 @@ fun platformColor(platform: Platform): Color = when (platform) {
     Platform.VIMEO -> VimeoCyan
     Platform.X -> XSlate
     Platform.REDDIT -> RedditOrange
+    Platform.SNAPCHAT -> SnapchatYellow
     Platform.OTHER -> ElectricCyan
     Platform.UNKNOWN -> Color(0xFF64748B)
+}
+
+/**
+ * Original VidSpot logo mark matching the adaptive launcher icon:
+ * location-pin / spot silhouette (neon green -> cyan), dark-navy inner spot,
+ * crisp white rounded play triangle, and subtle downward download chevron.
+ */
+@Composable
+fun VidSpotLogoMark(
+    modifier: Modifier = Modifier,
+    withCardBackground: Boolean = true,
+    cornerRadius: Dp = 14.dp
+) {
+    Box(
+        modifier = if (withCardBackground) {
+            modifier
+                .clip(RoundedCornerShape(cornerRadius))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xFF050A18), Color(0xFF0D1B3E), Color(0xFF062938))
+                    )
+                )
+        } else {
+            modifier
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize(if (withCardBackground) 0.88f else 1f)) {
+            val sx = size.width / 108f
+            val sy = size.height / 108f
+
+            val pinPath = Path().apply {
+                moveTo(54f * sx, 18f * sy)
+                cubicTo(38.5f * sx, 18f * sy, 26f * sx, 30.5f * sy, 26f * sx, 46f * sy)
+                cubicTo(26f * sx, 64f * sy, 45.8f * sx, 81.2f * sy, 51.9f * sx, 86.2f * sy)
+                cubicTo(53.1f * sx, 87.2f * sy, 54.9f * sx, 87.2f * sy, 56.1f * sx, 86.2f * sy)
+                cubicTo(62.2f * sx, 81.2f * sy, 82f * sx, 64f * sy, 82f * sx, 46f * sy)
+                cubicTo(82f * sx, 30.5f * sy, 69.5f * sx, 18f * sy, 54f * sx, 18f * sy)
+                close()
+            }
+            drawPath(
+                path = pinPath,
+                brush = Brush.linearGradient(
+                    colors = listOf(NeonGreen, CyanBright),
+                    start = Offset(26f * sx, 18f * sy),
+                    end = Offset(82f * sx, 87f * sy)
+                )
+            )
+
+            // Inner dark-navy spot circle
+            drawCircle(
+                color = Color(0xFF081229),
+                radius = 17.5f * minOf(sx, sy),
+                center = Offset(54f * sx, 46f * sy)
+            )
+
+            // Crisp white rounded play triangle
+            val playPath = Path().apply {
+                moveTo(48f * sx, 37.8f * sy)
+                cubicTo(48f * sx, 36.2f * sy, 49.7f * sx, 35.3f * sy, 51.1f * sx, 36.1f * sy)
+                lineTo(63.8f * sx, 44.1f * sy)
+                cubicTo(65.1f * sx, 44.9f * sy, 65.1f * sx, 46.8f * sy, 63.8f * sx, 47.6f * sy)
+                lineTo(51.1f * sx, 55.6f * sy)
+                cubicTo(49.7f * sx, 56.4f * sy, 48f * sx, 55.5f * sy, 48f * sx, 53.9f * sy)
+                close()
+            }
+            drawPath(path = playPath, color = Color.White)
+
+            // Subtle download chevron tucked cleanly in the pin tip
+            val chevronPath = Path().apply {
+                moveTo(47.2f * sx, 68.5f * sy)
+                lineTo(54f * sx, 75.3f * sy)
+                lineTo(60.8f * sx, 68.5f * sy)
+                lineTo(58.4f * sx, 66.1f * sy)
+                lineTo(54f * sx, 70.5f * sy)
+                lineTo(49.6f * sx, 66.1f * sy)
+                close()
+            }
+            drawPath(path = chevronPath, color = Color(0xFF050A18))
+        }
+    }
 }
 
 @Composable
@@ -149,7 +232,7 @@ fun GlassCard(
 @Composable
 fun HeroBannerCard(
     title: String = "Download Videos\nfrom Social Media",
-    subtitle: String = "Auto Detect • Facebook • YouTube • Instagram • TikTok",
+    subtitle: String = "FB • IG • YT • TikTok • X • Dailymotion • Pinterest",
     modifier: Modifier = Modifier
 ) {
     Box(

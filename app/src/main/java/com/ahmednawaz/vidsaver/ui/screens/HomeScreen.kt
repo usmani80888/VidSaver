@@ -37,7 +37,9 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
@@ -47,9 +49,15 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -81,6 +89,7 @@ import com.ahmednawaz.vidsaver.ui.components.GradientActionButton
 import com.ahmednawaz.vidsaver.ui.components.HeroBannerCard
 import com.ahmednawaz.vidsaver.ui.components.PlatformBadge
 import com.ahmednawaz.vidsaver.ui.components.ShimmerVideoSkeleton
+import com.ahmednawaz.vidsaver.ui.components.VidSpotLogoMark
 import com.ahmednawaz.vidsaver.ui.components.platformColor
 import com.ahmednawaz.vidsaver.ui.theme.AudioAmber
 import com.ahmednawaz.vidsaver.ui.theme.AudioAmberSoft
@@ -88,6 +97,7 @@ import com.ahmednawaz.vidsaver.ui.theme.AudioGold
 import com.ahmednawaz.vidsaver.ui.theme.BorderBright
 import com.ahmednawaz.vidsaver.ui.theme.BorderSubtle
 import com.ahmednawaz.vidsaver.ui.theme.CyanBright
+import com.ahmednawaz.vidsaver.ui.theme.DailymotionBlue
 import com.ahmednawaz.vidsaver.ui.theme.ElectricCyan
 import com.ahmednawaz.vidsaver.ui.theme.EmeraldPrimary
 import com.ahmednawaz.vidsaver.ui.theme.EmeraldSoft
@@ -95,6 +105,7 @@ import com.ahmednawaz.vidsaver.ui.theme.ErrorRed
 import com.ahmednawaz.vidsaver.ui.theme.FacebookBlue
 import com.ahmednawaz.vidsaver.ui.theme.InstagramPink
 import com.ahmednawaz.vidsaver.ui.theme.NeonGreen
+import com.ahmednawaz.vidsaver.ui.theme.PinterestRed
 import com.ahmednawaz.vidsaver.ui.theme.PurpleBright
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceCardHigh
 import com.ahmednawaz.vidsaver.ui.theme.SurfaceElevated
@@ -123,6 +134,8 @@ fun HomeScreen(
     onDismissBanner: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
+    val linkFocusRequester = remember { FocusRequester() }
+    var selectedPlatformHint by remember { mutableStateOf<String?>(null) }
     val activeAccent = if (uiState.detectedPlatform != Platform.UNKNOWN) {
         platformColor(uiState.detectedPlatform)
     } else accentColor
@@ -198,11 +211,11 @@ fun HomeScreen(
                                 border = BorderStroke(1.dp, BorderBright.copy(alpha = 0.55f))
                             ) {
                                 Text(
-                                    text = "FB • YT • IG • TT",
+                                    text = "FB • IG • YT • TT • X • DM • PIN",
                                     color = CyanBright,
-                                    fontSize = 10.sp,
+                                    fontSize = 9.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
                         }
@@ -212,8 +225,13 @@ fun HomeScreen(
 
                     OutlinedTextField(
                         value = uiState.urlInput,
-                        onValueChange = onUrlChange,
-                        modifier = Modifier.fillMaxWidth(),
+                        onValueChange = {
+                            if (selectedPlatformHint != null) selectedPlatformHint = null
+                            onUrlChange(it)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(linkFocusRequester),
                         placeholder = {
                             Text(
                                 text = strings.pastePlaceholder,
@@ -398,7 +416,16 @@ fun HomeScreen(
                 item {
                     ShareSheetFlowCard(
                         strings = strings,
-                        accentColor = accentColor
+                        accentColor = accentColor,
+                        selectedHint = selectedPlatformHint,
+                        onPlatformClick = { platformLabel ->
+                            selectedPlatformHint = if (platformLabel == "Web Link") {
+                                "Share or paste any supported public web-video or image link above"
+                            } else {
+                                "Share a public $platformLabel link to VidSpot or paste it above"
+                            }
+                            runCatching { linkFocusRequester.requestFocus() }
+                        }
                     )
                 }
             }
@@ -437,45 +464,22 @@ private fun ProHeaderBar(
                 }
                 Spacer(Modifier.width(10.dp))
             } else {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Brush.linearGradient(listOf(CyanBright, accentColor))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Download,
-                        contentDescription = null,
-                        tint = Color(0xFF031921),
-                        modifier = Modifier.size(25.dp)
-                    )
-                }
+                VidSpotLogoMark(
+                    modifier = Modifier.size(44.dp),
+                    cornerRadius = 14.dp
+                )
                 Spacer(Modifier.width(11.dp))
             }
 
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(text = "Vid", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(text = "Saver", color = CyanBright, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-                    Spacer(Modifier.width(6.dp))
-                    Surface(
-                        color = PurpleBright.copy(alpha = 0.22f),
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = "PRO",
-                            color = PurpleBright,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                        )
-                    }
+                    Text(text = "Spot", color = CyanBright, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Text(
-                    text = "FB • YT • IG • TikTok",
+                    text = "FB • IG • YT • TikTok • X • DM • PIN",
                     color = TextSecondary,
-                    fontSize = 11.sp
+                    fontSize = 10.5.sp
                 )
             }
         }
@@ -770,7 +774,7 @@ private fun PhotoDownloadCard(
                 Spacer(Modifier.width(7.dp))
                 Text("Photo Available", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                Text("Pictures/VidSaver", color = TextSecondary, fontSize = 10.sp)
+                Text("Pictures/VidSpot", color = TextSecondary, fontSize = 10.sp)
             }
             options.forEach { opt ->
                 GradientActionButton(
@@ -927,7 +931,7 @@ private fun DownloadFormatMatrix(
                                 option = option,
                                 accent = AudioGold,
                                 badgeLabel = when (option.audioBitrateKbps) {
-                                    320 -> "PRO"
+                                    320 -> "MAX"
                                     192 -> "HQ"
                                     else -> "FAST"
                                 },
@@ -1037,10 +1041,10 @@ private fun FormatOptionTile(
 @Composable
 private fun ShareSheetFlowCard(
     strings: UiStrings,
-    accentColor: Color
+    accentColor: Color,
+    selectedHint: String?,
+    onPlatformClick: (String) -> Unit
 ) {
-    val verifiedExtras = Platform.verifiedExtraPlatforms
-
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         accentBorder = ElectricCyan,
@@ -1080,28 +1084,64 @@ private fun ShareSheetFlowCard(
                 }
             }
 
-            // Primary Verified Platform Row: VidSaver + Facebook, YouTube, Instagram, TikTok
+            // Compact Share -> VidSpot visual flow strip
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Color(0xFF0B1633),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Rounded.Share, null, tint = CyanBright, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Share",
+                        color = TextPrimary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "  →  ",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    VidSpotLogoMark(
+                        modifier = Modifier.size(26.dp),
+                        cornerRadius = 8.dp
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = "VidSpot",
+                        color = accentColor,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "  •  Auto Format",
+                        color = TextSecondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            // Row 1: Facebook | Instagram | YouTube | TikTok
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ShareAppIconTile(label = "VidSaver", highlighted = true, accentColor = accentColor) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Brush.linearGradient(listOf(CyanBright, accentColor))),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = null,
-                            tint = Color(0xFF042228),
-                            modifier = Modifier.size(25.dp)
-                        )
-                    }
-                }
-
-                ShareAppIconTile(label = "Facebook", highlighted = false, accentColor = accentColor) {
+                ShareAppIconTile(
+                    label = "Facebook",
+                    highlighted = false,
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onPlatformClick("Facebook") }
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1112,33 +1152,13 @@ private fun ShareSheetFlowCard(
                     }
                 }
 
-                ShareAppIconTile(label = "YouTube", highlighted = false, accentColor = accentColor) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Brush.verticalGradient(listOf(Color(0xFFEF4444), YouTubeRed))),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(
-                            color = Color.White,
-                            shape = RoundedCornerShape(6.dp),
-                            modifier = Modifier
-                                .width(28.dp)
-                                .height(20.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = null,
-                                    tint = YouTubeRed,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                ShareAppIconTile(label = "Instagram", highlighted = false, accentColor = accentColor) {
+                ShareAppIconTile(
+                    label = "Instagram",
+                    highlighted = false,
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onPlatformClick("Instagram") }
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1181,7 +1201,45 @@ private fun ShareSheetFlowCard(
                     }
                 }
 
-                ShareAppIconTile(label = "TikTok", highlighted = false, accentColor = accentColor) {
+                ShareAppIconTile(
+                    label = "YouTube",
+                    highlighted = false,
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onPlatformClick("YouTube") }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Brush.verticalGradient(listOf(Color(0xFFEF4444), YouTubeRed))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            color = Color.White,
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier
+                                .width(28.dp)
+                                .height(20.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = YouTubeRed,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                ShareAppIconTile(
+                    label = "TikTok",
+                    highlighted = false,
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onPlatformClick("TikTok") }
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1223,35 +1281,138 @@ private fun ShareSheetFlowCard(
                 }
             }
 
-            // Extra live-verified platforms ONLY (Vimeo & Reddit stay hidden until anonymous access succeeds)
-            if (verifiedExtras.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            // Row 2: X | Dailymotion | Pinterest | Web Link
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ShareAppIconTile(
+                    label = "X",
+                    highlighted = false,
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onPlatformClick("X") }
                 ) {
-                    Text(
-                        text = "Also verified:",
-                        color = TextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    verifiedExtras.forEach { platform ->
-                        val color = platformColor(platform)
-                        Surface(
-                            color = color.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, color.copy(alpha = 0.45f))
-                        ) {
-                            Text(
-                                text = platform.displayName,
-                                color = if (platform == Platform.X) TextPrimary else color,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF0A0F1D)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.size(22.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            drawLine(
+                                color = Color.White,
+                                start = Offset(w * 0.14f, h * 0.12f),
+                                end = Offset(w * 0.86f, h * 0.88f),
+                                strokeWidth = w * 0.15f,
+                                cap = StrokeCap.Round
+                            )
+                            drawLine(
+                                color = Color(0xFFE2E8F0),
+                                start = Offset(w * 0.86f, h * 0.12f),
+                                end = Offset(w * 0.14f, h * 0.88f),
+                                strokeWidth = w * 0.11f,
+                                cap = StrokeCap.Round
                             )
                         }
                     }
+                }
+
+                ShareAppIconTile(
+                    label = "Dailymotion",
+                    highlighted = false,
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onPlatformClick("Dailymotion") }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Brush.verticalGradient(listOf(Color(0xFF1E88E5), DailymotionBlue))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.size(24.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            drawCircle(
+                                color = Color.White,
+                                radius = w * 0.25f,
+                                center = Offset(w * 0.44f, h * 0.60f),
+                                style = Stroke(width = w * 0.14f)
+                            )
+                            drawLine(
+                                color = Color.White,
+                                start = Offset(w * 0.68f, h * 0.14f),
+                                end = Offset(w * 0.68f, h * 0.86f),
+                                strokeWidth = w * 0.15f,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
+                }
+
+                ShareAppIconTile(
+                    label = "Pinterest",
+                    highlighted = false,
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onPlatformClick("Pinterest") }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Brush.verticalGradient(listOf(Color(0xFFFF2442), PinterestRed))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "P",
+                            color = Color.White,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+
+                ShareAppIconTile(
+                    label = "Web Link",
+                    highlighted = false,
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onPlatformClick("Web Link") }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Brush.linearGradient(listOf(Color(0xFF0E7490), Color(0xFF1D4ED8)))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(23.dp)
+                        )
+                    }
+                }
+            }
+
+            if (!selectedHint.isNullOrBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = accentColor.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.40f))
+                ) {
+                    Text(
+                        text = selectedHint,
+                        color = accentColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
                 }
             }
 
@@ -1269,9 +1430,17 @@ private fun ShareAppIconTile(
     label: String,
     highlighted: Boolean,
     accentColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
     content: @Composable () -> Unit
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Surface(
             modifier = Modifier.size(48.dp),
             shape = RoundedCornerShape(14.dp),
@@ -1285,13 +1454,15 @@ private fun ShareAppIconTile(
         ) {
             content()
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(5.dp))
         Text(
             text = label,
             color = if (highlighted) accentColor else TextPrimary.copy(alpha = 0.88f),
-            fontSize = 10.sp,
+            fontSize = 9.5.sp,
             fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

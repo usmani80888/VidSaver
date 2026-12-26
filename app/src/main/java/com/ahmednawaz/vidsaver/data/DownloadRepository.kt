@@ -377,7 +377,7 @@ class DownloadRepository(private val context: Context) {
             tempDir.mkdirs()
 
             val baseTitle = MediaStoreSaver.sanitizeFilename(mediaInfo.title)
-                .ifBlank { "VidSaver_${System.currentTimeMillis()}" }
+                .ifBlank { "VidSpot_${System.currentTimeMillis()}" }
 
             val outputFile: File = if (!option.directUrl.isNullOrBlank()) {
                 downloadDirectMedia(
@@ -734,7 +734,7 @@ class DownloadRepository(private val context: Context) {
                 throw IllegalStateException("Audio conversion failed.")
             }
 
-            onProgress(90f, "Saving to Music/VidSaver...")
+            onProgress(90f, "Saving to Music/VidSpot...")
             val saved = MediaStoreSaver.saveToPublicStorage(
                 context = context,
                 sourceFile = outputFile,

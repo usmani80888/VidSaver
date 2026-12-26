@@ -355,7 +355,7 @@ class MainActivity : ComponentActivity() {
     private fun copyDiagnosticsToClipboard() {
         val report = viewModel.buildDiagnosticsReport()
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("VidSaver Diagnostics", report))
+        cm?.setPrimaryClip(ClipData.newPlainText("VidSpot Diagnostics", report))
         viewModel.markDiagnosticsCopied()
         Toast.makeText(this, "Diagnostics copied (secrets redacted)", Toast.LENGTH_SHORT).show()
     }

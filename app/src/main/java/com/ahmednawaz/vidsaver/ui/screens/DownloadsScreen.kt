@@ -153,7 +153,7 @@ fun DownloadsScreen(
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = "All downloads • Movies/VidSaver & Music/VidSaver",
+                    text = "All downloads • Movies/VidSpot, Music/VidSpot & Pictures/VidSpot",
                     color = TextSecondary,
                     fontSize = 11.sp
                 )
@@ -468,7 +468,7 @@ private fun StorageSummaryCard(summary: StorageSummary) {
                     )
                 }
                 Text(
-                    text = "VidSaver: ${MediaFormatBuilder.formatBytes(summary.totalBytes)}",
+                    text = "VidSpot: ${MediaFormatBuilder.formatBytes(summary.totalBytes)}",
                     color = NeonGreen,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.ExtraBold

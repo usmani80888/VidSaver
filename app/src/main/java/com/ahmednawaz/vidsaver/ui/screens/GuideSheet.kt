@@ -86,7 +86,7 @@ fun GuideDialog(
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("VidSaver PRO Quick Guide", color = TextSecondary, fontSize = 11.sp)
+                            Text("VidSpot Quick Guide", color = TextSecondary, fontSize = 11.sp)
                         }
                     }
                     IconButton(onClick = onDismiss) {
@@ -106,31 +106,31 @@ fun GuideDialog(
                         icon = Icons.Rounded.Share,
                         color = accentColor,
                         title = "1. Share Sheet Flow (Fastest)",
-                        body = "Open Facebook, YouTube, Instagram, or TikTok → tap Share on any public video or photo → choose VidSaver next to WhatsApp. The app detects the format automatically and shows only real available qualities."
+                        body = "Open Facebook, Instagram, YouTube, TikTok, X, Dailymotion, or Pinterest → tap Share on any public video or photo → choose VidSpot next to WhatsApp. The app detects the format automatically and shows only real available qualities."
                     )
                     GuideSectionCard(
                         icon = Icons.Rounded.Link,
                         color = CyanBright,
                         title = "2. Copy & Paste Flow",
-                        body = "Copy any public link (including Pinterest, Dailymotion, X, or direct public video/image links), open VidSaver, tap Paste inside Smart Link Detector, and tap Detect & Load Video."
+                        body = "Copy any public link (including supported web-video or direct image links), open VidSpot, tap Paste inside Smart Link Detector, and tap Detect & Load Video."
                     )
                     GuideSectionCard(
                         icon = Icons.Rounded.Folder,
                         color = NeonGreen,
                         title = "3. Where Files Are Saved",
-                        body = "• Videos (MP4, up to 2K/4K when offered): Movies/VidSaver\n• Audio (MP3 / M4A): Music/VidSaver\n• Photos (JPG / PNG / WebP): Pictures/VidSaver\nAll active progress, pause/resume, and completed items live inside the Library tab."
+                        body = "• Videos (MP4, up to 2K/4K when offered): Movies/VidSpot\n• Audio (MP3 / M4A): Music/VidSpot\n• Photos (JPG / PNG / WebP): Pictures/VidSpot\nEarlier VidSaver downloads remain visible in Library. All active progress, pause/resume, and completed items live inside Library."
                     )
                     GuideSectionCard(
                         icon = Icons.Rounded.Security,
                         color = WarmOrange,
                         title = "4. Login Required / Rate Limited",
-                        body = "• Rate Limited (HTTP 429): Wait 1–2 minutes or switch between Wi-Fi and mobile data, then tap Retry.\n• Login Required: Some platforms require login for certain posts. You may optionally import your own cookies.txt in Converter → Authorized Cookies (stored on-device only).\n• Private / DRM: VidSaver does not bypass privacy restrictions or paywalls."
+                        body = "• Rate Limited (HTTP 429): Wait 1–2 minutes or switch between Wi-Fi and mobile data, then tap Retry.\n• Login Required: Some platforms require login for certain posts. You may optionally import your own cookies.txt in Converter → Authorized Cookies (stored on-device only).\n• Private / DRM: VidSpot does not bypass privacy restrictions or paywalls."
                     )
                     GuideSectionCard(
                         icon = Icons.AutoMirrored.Rounded.HelpOutline,
                         color = PurpleBright,
                         title = "5. Quality & Rename Tips",
-                        body = "VidSaver never upscales or invents fake 4K options—1440p/2160p only appear when the source stream truly provides them. Use the optional Save As field before downloading to customize filenames cleanly."
+                        body = "VidSpot never upscales or invents fake 4K options—1440p/2160p only appear when the source stream truly provides them. Use the optional Save As field before downloading to customize filenames cleanly."
                     )
                 }
             }

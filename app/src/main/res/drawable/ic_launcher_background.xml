@@ -8,16 +8,30 @@
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endColor="#059669"
+                android:endColor="#062938"
                 android:endX="108"
                 android:endY="108"
-                android:startColor="#10B981"
+                android:startColor="#050A18"
                 android:startX="0"
                 android:startY="0"
                 android:type="linear">
-                <item android:color="#10B981" android:offset="0.0" />
-                <item android:color="#047857" android:offset="0.65" />
-                <item android:color="#0F172A" android:offset="1.0" />
+                <item android:color="#050A18" android:offset="0.0" />
+                <item android:color="#0D1B3E" android:offset="0.55" />
+                <item android:color="#062938" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Subtle radial neon ambient halo -->
+    <path android:pathData="M54,18c19.88,0 36,16.12 36,36s-16.12,36 -36,36s-36,-16.12 -36,-36S34.12,18 54,18z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="48"
+                android:gradientRadius="36"
+                android:type="radial">
+                <item android:color="#3022D3EE" android:offset="0.0" />
+                <item android:color="#1510F59D" android:offset="0.55" />
+                <item android:color="#00050A18" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>

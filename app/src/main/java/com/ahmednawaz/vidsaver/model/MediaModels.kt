@@ -13,7 +13,8 @@ enum class Platform(
     PINTEREST("Pinterest", "PIN", isVerifiedForHomeCard = true),
     DAILYMOTION("Dailymotion", "DM", isVerifiedForHomeCard = true),
     X("X (Twitter)", "X", isVerifiedForHomeCard = true),
-    // Detector + error classification ready, hidden from Home UI because anonymous access requires login cookies.
+    // Detector + error classification ready, hidden from Home UI because anonymous access requires login cookies or returns HTTP 403.
+    SNAPCHAT("Snapchat", "SC", isVerifiedForHomeCard = false),
     VIMEO("Vimeo", "VM", isVerifiedForHomeCard = false),
     REDDIT("Reddit", "RD", isVerifiedForHomeCard = false),
     OTHER("Web Video", "WEB", isVerifiedForHomeCard = false),
@@ -73,7 +74,7 @@ sealed class MediaError(
     data class PrivateAccount(val detail: String = "") : MediaError(
         category = "PRIVATE_ACCOUNT",
         userTitle = "Private Account",
-        userMessage = "This account or post is set to Private. VidSaver does not bypass privacy restrictions.",
+        userMessage = "This account or post is set to Private. VidSpot does not bypass privacy restrictions.",
         canRetry = false
     )
 
