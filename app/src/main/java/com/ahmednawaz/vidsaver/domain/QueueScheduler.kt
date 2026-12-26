@@ -49,9 +49,23 @@ object QueueScheduler {
 
     /**
      * Picks the preferred DownloadOption ONLY if that real quality exists in the source.
-     * Falls back cleanly to the best available real video option.
+     * Falls back cleanly using the v1.5.2 quick-download priority order.
      */
     fun pickPreferredOption(
+        defaultQuality: DefaultQuality,
+        videoOptions: List<DownloadOption>,
+        audioOptions: List<DownloadOption>
+    ): DownloadOption? = pickQuickDownloadOption(defaultQuality, videoOptions, audioOptions)
+
+    /**
+     * Selects the auto-format for the floating quick-download button on the video preview:
+     * 1. Respects the user's saved default quality if that real option exists in the source.
+     * 2. Otherwise chooses the highest REAL video format available in preference order:
+     *    2160p/4K -> 1440p/2K -> 1080p -> 720p -> 480p -> 360p -> best remaining real video format.
+     * 3. Never invents a quality missing from the source list and never silently downgrades large files.
+     * 4. Falls back to audio only when no video option exists.
+     */
+    fun pickQuickDownloadOption(
         defaultQuality: DefaultQuality,
         videoOptions: List<DownloadOption>,
         audioOptions: List<DownloadOption>
@@ -59,24 +73,49 @@ object QueueScheduler {
         if (defaultQuality.preferAudioMp3_320) {
             return audioOptions.firstOrNull { it.extension.equals("mp3", true) && it.audioBitrateKbps == 320 }
                 ?: audioOptions.firstOrNull()
-                ?: videoOptions.firstOrNull()
+                ?: pickHighestRealVideoOption(videoOptions)
         }
         val targetHeight = defaultQuality.targetHeight
         if (targetHeight != null) {
-            // Exact or closest matching tier whose height is within the target band
-            val exact = videoOptions.firstOrNull { opt ->
-                val h = opt.heightTarget ?: return@firstOrNull false
-                when (targetHeight) {
-                    2160 -> h in 1800..3000
-                    1440 -> h in 1250..1799
-                    1080 -> h in 800..1249
-                    720 -> h in 560..799
-                    480 -> h in 400..559
-                    else -> h == targetHeight
-                }
-            }
-            if (exact != null) return exact
+            val matched = findOptionInHeightBand(videoOptions, targetHeight)
+            if (matched != null) return matched
         }
-        return videoOptions.firstOrNull() ?: audioOptions.firstOrNull()
+        return pickHighestRealVideoOption(videoOptions) ?: audioOptions.firstOrNull()
+    }
+
+    private val preferredVideoBands = listOf(2160, 1440, 1080, 720, 480, 360)
+
+    private fun pickHighestRealVideoOption(videoOptions: List<DownloadOption>): DownloadOption? {
+        if (videoOptions.isEmpty()) return null
+        for (bandHeight in preferredVideoBands) {
+            val match = findOptionInHeightBand(videoOptions, bandHeight)
+            if (match != null) return match
+        }
+        // Fall back to highest real remaining height, or the first listed original option.
+        return videoOptions.maxByOrNull { it.heightTarget ?: 0 } ?: videoOptions.firstOrNull()
+    }
+
+    private fun findOptionInHeightBand(videoOptions: List<DownloadOption>, targetHeight: Int): DownloadOption? {
+        return videoOptions.firstOrNull { opt ->
+            val h = opt.heightTarget ?: return@firstOrNull false
+            when (targetHeight) {
+                2160 -> h in 1800..4320
+                1440 -> h in 1250..1799
+                1080 -> h in 800..1249
+                720 -> h in 560..799
+                480 -> h in 400..559
+                360 -> h in 280..399
+                else -> h == targetHeight
+            }
+        }
+    }
+
+    /**
+     * Formats the compact preview chip next to the quick-download button, e.g. "1080p • 24 MB".
+     */
+    fun formatQuickChipLabel(option: DownloadOption): String {
+        val base = option.qualityTag.ifBlank { option.label }
+        val size = option.estimatedSizeBytes?.takeIf { it > 0L }?.let { MediaFormatBuilder.formatBytes(it) }
+        return if (!size.isNullOrBlank()) "$base • $size" else base
     }
 }

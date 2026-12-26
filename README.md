@@ -1,4 +1,4 @@
-# VidSpot (English / Urdu) — v1.5.1
+# VidSpot (English / Urdu) — v1.5.2
 
 **VidSpot: Video Downloader** — *Save public videos, reels and MP3 audio in HD. Fast library, offline converter.*
 
@@ -7,14 +7,14 @@ A clean, honest, reliable **Android video, audio & photo downloader** built with
 ## Direct Android APK Downloads
 
 - **64-bit APK (Recommended — Samsung, Infinix, Tecno, Vivo, Oppo, Xiaomi, Pixel):**  
-  [Download VidSpot-1.5.1-arm64-v8a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.5.1-arm64-v8a.apk)
+  [Download VidSpot-1.5.2-arm64-v8a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.5.2-arm64-v8a.apk)
 - **32-bit APK (Older Android phones only):**  
-  [Download VidSpot-1.5.1-armeabi-v7a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.5.1-armeabi-v7a.apk)
+  [Download VidSpot-1.5.2-armeabi-v7a.apk](https://github.com/usmani80888/VidSaver/raw/downloads/VidSpot-1.5.2-armeabi-v7a.apk)
 
-> Existing `VidSaver` installs update **in place** (`applicationId = com.ahmednawaz.vidsaver` is intentionally preserved). Earlier downloads in `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` remain visible, playable, shareable, and duplicate-protected.
+> Existing `VidSaver` / `VidSpot` installs update **in place** (`applicationId = com.ahmednawaz.vidsaver` is intentionally preserved). Earlier downloads in `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` remain visible, playable, shareable, and duplicate-protected.
 
 ### How to Install on Android
-1. Download **`VidSpot-1.5.1-arm64-v8a.apk`** (or `armeabi-v7a` for older 32-bit devices).
+1. Download **`VidSpot-1.5.2-arm64-v8a.apk`** (or `armeabi-v7a` for older 32-bit devices).
 2. Open **Files / Downloads** and tap the `.apk` file.
 3. If Android asks for permission, tap **Settings → Install unknown apps → Allow**.
 4. Tap **Install**, open **VidSpot** once, and then tap **Share → VidSpot** from any supported social app.
@@ -29,6 +29,8 @@ A clean, honest, reliable **Android video, audio & photo downloader** built with
   - **Vimeo & Reddit:** Detection and accurate `Login Required` classification remain available for authorized `cookies.txt` use, but they are not advertised on the Home grid.
 
 ## Key Features
+- **Quick Download + Fly-to-Library Feedback:** Floating `48dp` dark-glass/neon download icon directly on the video preview with real quality/size chip (no scrolling), strict saved-default then `4K/2K/1080p/720p/480p/360p` fallback, double-tap/duplicate guard, curved fly-to-Library animation (respects reduced motion), and clear `1..99` / `99+` Library downloading badge.
+- **Built-In Audio Player + Mini-Player:** Reuses bundled `media3-exoplayer` to play local MP3 & M4A files from `Music/VidSpot`, legacy `Music/VidSaver`, and the offline Converter — with artwork/placeholder, seek bar, `-10s`/`+10s`, previous/next queue navigation, audio focus, headphone-unplug pause, mutual pause with video playback, and a compact mini-player above the bottom navigation.
 - **Original VidSpot Identity:** Location-pin / spot + play triangle + download chevron icon with Android 13+ monochrome themed icon support, dark navy + neon green/cyan glass UI, and zero `PRO` clutter.
 - **Real 2K / 4K Qualities Only:** Shows `2160p (4K)` and `1440p (2K)` strictly when the source stream truly provides them (never fake upscaling).
 - **Photo / Image Downloads:** Saves genuine public image posts to **`Pictures/VidSpot`** via MediaStore.
@@ -43,6 +45,13 @@ A clean, honest, reliable **Android video, audio & photo downloader** built with
 - Earlier `Movies/VidSaver`, `Music/VidSaver`, and `Pictures/VidSaver` items remain readable in Library and are never moved or deleted automatically.
 
 ## Changelog
+### v1.5.2 (`versionCode 8`) — Quick Download + Library Badge + Audio Player
+- Added floating **`48dp` quick-download button** + compact real quality/size chip (`1080p • 24 MB`) directly on the video preview (duration moved to bottom-left so controls never overlap on 9:16 or 16:9 previews).
+- Added **`QueueScheduler.pickQuickDownloadOption`** prioritizing saved default quality, then highest real `2160p/4K → 1440p/2K → 1080p → 720p → 480p → 360p → lower/original` without inventing qualities or silently downgrading large files.
+- Added curved **fly-to-Library animation** (`QuickDownloadFlightOverlay`, respects reduced-motion settings), double-tap/duplicate guard, queued check state, and transient `"Downloading ... — see Library"` banner (Home stays clean with no progress cards/speed/ETA).
+- Upgraded bottom-nav **Library badge** (`LibraryBadgeFormatter`) to display exact `1..99` and `99+` for `QUEUED + DOWNLOADING + PROCESSING` only, hidden at `0`, pulsing once on enqueue/arrival, with `"Library, N files downloading"` accessibility text.
+- Added **built-in Media3 ExoPlayer audio player** (`VidSpotAudioController`, `AudioPlayerLogic`, `FullAudioPlayerDialog`, `AudioMiniPlayerBar`) for MP3/M4A from `Music/VidSpot`, legacy `Music/VidSaver`, and offline Converter — with play/pause, seek bar, `-10s`/`+10s`, previous/next, audio focus, headphone-unplug pause, mutual pause with video, missing/corrupt file error handling, secondary `Open with` action, and Converter **`Play Audio`** button. *(Lock-screen `MediaSessionService` controls deferred — zero new dependencies added.)*
+
 ### v1.5.1 (`versionCode 7`) — VidSpot Rebrand + 4 × 2 Platform Grid
 - Rebranded all user-visible surfaces from **VidSaver PRO** to **VidSpot** (launcher label, Share Sheet label, header, hero, guide, About card, notifications, diagnostics, and APK names). Removed visible `PRO` badges.
 - Created original **VidSpot** adaptive launcher icon (`neon green → cyan` pin/spot + play triangle + download chevron), Android 13+ monochrome icon, and reusable `VidSpotLogoMark()` Compose mark.

@@ -17,6 +17,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,13 +27,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -53,28 +58,45 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.ahmednawaz.vidsaver.domain.AudioPlayerLogic
+import com.ahmednawaz.vidsaver.domain.LibraryBadgeFormatter
 import com.ahmednawaz.vidsaver.model.AppLanguage
 import com.ahmednawaz.vidsaver.model.AppTab
 import com.ahmednawaz.vidsaver.model.HistoryItem
 import com.ahmednawaz.vidsaver.model.MediaType
+import com.ahmednawaz.vidsaver.ui.QuickDownloadResult
 import com.ahmednawaz.vidsaver.ui.VidSaverViewModel
+import com.ahmednawaz.vidsaver.ui.components.AudioMiniPlayerBar
 import com.ahmednawaz.vidsaver.ui.components.DuplicateDownloadDialog
+import com.ahmednawaz.vidsaver.ui.components.FlyToLibraryEvent
+import com.ahmednawaz.vidsaver.ui.components.FullAudioPlayerDialog
+import com.ahmednawaz.vidsaver.ui.components.QuickDownloadFlightOverlay
 import com.ahmednawaz.vidsaver.ui.components.VideoPreviewDialog
+import com.ahmednawaz.vidsaver.ui.components.isReducedMotionEnabled
 import com.ahmednawaz.vidsaver.ui.screens.DownloadsScreen
 import com.ahmednawaz.vidsaver.ui.screens.GuideDialog
 import com.ahmednawaz.vidsaver.ui.screens.HomeScreen
@@ -125,7 +147,21 @@ class MainActivity : ComponentActivity() {
 
                 CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
                     val density = LocalDensity.current
+                    val reducedMotion = remember { isReducedMotionEnabled(this@MainActivity) }
                     var measuredBottomBarHeightPx by remember { mutableIntStateOf(0) }
+                    var quickButtonCenter by remember { mutableStateOf<Offset?>(null) }
+                    var libraryIconCenter by remember { mutableStateOf<Offset?>(null) }
+                    var flyEvent by remember { mutableStateOf<FlyToLibraryEvent?>(null) }
+                    var flightSeq by remember { mutableLongStateOf(0L) }
+                    var badgePulseSeq by remember { mutableLongStateOf(0L) }
+
+                    LaunchedEffect(uiState.audioState.errorMessage) {
+                        val msg = uiState.audioState.errorMessage
+                        if (!msg.isNullOrBlank()) {
+                            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                            viewModel.clearAudioError()
+                        }
+                    }
 
                     LaunchedEffect(uiState.shouldRequestNotificationPermission) {
                         if (uiState.shouldRequestNotificationPermission) {
@@ -174,7 +210,7 @@ class MainActivity : ComponentActivity() {
                             containerColor = Color.Transparent,
                             contentWindowInsets = WindowInsets.safeDrawing,
                             bottomBar = {
-                                Box(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .onSizeChanged { measuredBottomBarHeightPx = it.height }
@@ -192,11 +228,24 @@ class MainActivity : ComponentActivity() {
                                         )
                                         .padding(horizontal = 16.dp, vertical = 10.dp)
                                 ) {
+                                    if (uiState.audioState.hasActiveTrack && !uiState.audioState.isFullPlayerVisible) {
+                                        AudioMiniPlayerBar(
+                                            state = uiState.audioState,
+                                            accentColor = accentColor,
+                                            onExpand = viewModel::expandAudioPlayer,
+                                            onTogglePlayPause = viewModel::toggleAudioPlayPause,
+                                            onNext = viewModel::nextAudioTrack,
+                                            onClose = viewModel::closeAudioPlayer
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                    }
                                     FloatingBottomNavBar(
                                         selectedTab = uiState.selectedTab,
                                         strings = strings,
                                         accentColor = accentColor,
                                         activeDownloadCount = uiState.activeDownloadCount,
+                                        badgePulseTrigger = badgePulseSeq,
+                                        onLibraryIconPositioned = { libraryIconCenter = it },
                                         onSelectTab = viewModel::selectTab
                                     )
                                 }
@@ -225,7 +274,24 @@ class MainActivity : ComponentActivity() {
                                         onCustomFileNameChange = viewModel::onCustomFileNameChange,
                                         onFetchClick = { viewModel.fetchMediaInfo() },
                                         onClearClick = viewModel::clearCurrentLink,
-                                        onDownloadOptionClick = { viewModel.startDownload(it) },
+                                        onDownloadOptionClick = { option ->
+                                            val result = viewModel.startDownload(option, showQuickBanner = true)
+                                            if (result is QuickDownloadResult.Enqueued) {
+                                                badgePulseSeq += 1L
+                                            }
+                                        },
+                                        onQuickDownloadClick = { option ->
+                                            val result = viewModel.startDownload(option, showQuickBanner = true)
+                                            if (result is QuickDownloadResult.Enqueued) {
+                                                flightSeq += 1L
+                                                flyEvent = FlyToLibraryEvent(
+                                                    id = flightSeq,
+                                                    startOffset = quickButtonCenter,
+                                                    endOffset = libraryIconCenter
+                                                )
+                                            }
+                                        },
+                                        onQuickButtonPositioned = { quickButtonCenter = it },
                                         onPreviewVideo = viewModel::openPreviewPlayer,
                                         onOpenConverterTab = { viewModel.selectTab(AppTab.TOOLS) },
                                         onOpenGuide = viewModel::openGuide,
@@ -243,6 +309,7 @@ class MainActivity : ComponentActivity() {
                                         onRetryTask = viewModel::retryTask,
                                         onRemoveTask = viewModel::removeTask,
                                         onPlay = ::openHistoryItem,
+                                        onOpenExternal = ::openExternalHistoryItem,
                                         onShare = ::shareHistoryItem,
                                         onConvertToAudio = { item ->
                                             viewModel.selectTab(AppTab.TOOLS)
@@ -276,11 +343,25 @@ class MainActivity : ComponentActivity() {
                                         onUpdateEngine = viewModel::updateYtDlpEngine,
                                         onImportCookies = viewModel::importAuthorizedCookies,
                                         onRemoveCookies = viewModel::removeAuthorizedCookies,
-                                        onCopyDiagnostics = ::copyDiagnosticsToClipboard
+                                        onCopyDiagnostics = ::copyDiagnosticsToClipboard,
+                                        onPlayConvertedAudio = viewModel::openAudioItem
                                     )
                                 }
                             }
                         }
+
+                        // Curved fly-to-Library visual feedback overlay (never blocks enqueue)
+                        QuickDownloadFlightOverlay(
+                            event = flyEvent,
+                            accentColor = accentColor,
+                            reducedMotion = reducedMotion,
+                            onFlightComplete = { completedId ->
+                                if (flyEvent?.id == completedId) {
+                                    flyEvent = null
+                                }
+                                badgePulseSeq += 1L
+                            }
+                        )
 
                         if (uiState.isGuideOpen) {
                             GuideDialog(
@@ -299,6 +380,23 @@ class MainActivity : ComponentActivity() {
                                 onOpenLibrary = viewModel::openDuplicateInLibrary,
                                 onDownloadAgain = viewModel::confirmDuplicateDownloadAgain,
                                 onCancel = viewModel::dismissDuplicateDialog
+                            )
+                        }
+
+                        if (uiState.audioState.isFullPlayerVisible && uiState.audioState.hasActiveTrack) {
+                            FullAudioPlayerDialog(
+                                state = uiState.audioState,
+                                accentColor = accentColor,
+                                onTogglePlayPause = viewModel::toggleAudioPlayPause,
+                                onSeekTo = viewModel::seekAudioTo,
+                                onReplay10 = { viewModel.skipAudioBy(-AudioPlayerLogic.SKIP_INTERVAL_MS) },
+                                onForward10 = { viewModel.skipAudioBy(AudioPlayerLogic.SKIP_INTERVAL_MS) },
+                                onPrevious = viewModel::previousAudioTrack,
+                                onNext = viewModel::nextAudioTrack,
+                                onMinimize = viewModel::minimizeAudioPlayer,
+                                onClose = viewModel::closeAudioPlayer,
+                                onShare = ::shareHistoryItem,
+                                onOpenExternal = ::openExternalHistoryItem
                             )
                         }
 
@@ -368,15 +466,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openHistoryItem(item: HistoryItem) {
+        when (item.mediaType) {
+            MediaType.VIDEO -> viewModel.openPreviewPlayer(item.title, item.mediaUriString)
+            MediaType.AUDIO -> viewModel.openAudioItem(item)
+            MediaType.PHOTO -> openExternalHistoryItem(item)
+        }
+    }
+
+    private fun openExternalHistoryItem(item: HistoryItem) {
         val uri = Uri.parse(item.mediaUriString)
         val mime = when (item.mediaType) {
             MediaType.AUDIO -> "audio/*"
             MediaType.PHOTO -> "image/*"
             MediaType.VIDEO -> "video/*"
-        }
-        if (item.mediaType == MediaType.VIDEO) {
-            viewModel.openPreviewPlayer(item.title, item.mediaUriString)
-            return
         }
         val playIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mime)
@@ -384,10 +486,10 @@ class MainActivity : ComponentActivity() {
         }
         runCatching { startActivity(playIntent) }
             .onFailure {
-                if (item.mediaType != MediaType.PHOTO) {
-                    viewModel.openPreviewPlayer(item.title, item.mediaUriString)
-                } else {
-                    Toast.makeText(this, "No image viewer found", Toast.LENGTH_SHORT).show()
+                when (item.mediaType) {
+                    MediaType.AUDIO -> viewModel.openAudioItem(item)
+                    MediaType.VIDEO -> viewModel.openPreviewPlayer(item.title, item.mediaUriString)
+                    MediaType.PHOTO -> Toast.makeText(this, "No image viewer found", Toast.LENGTH_SHORT).show()
                 }
             }
     }
@@ -423,9 +525,24 @@ private fun FloatingBottomNavBar(
     strings: UiStrings,
     accentColor: Color,
     activeDownloadCount: Int,
+    badgePulseTrigger: Long,
+    onLibraryIconPositioned: (Offset) -> Unit,
     onSelectTab: (AppTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val badgeScale = remember { Animatable(1f) }
+    var previousCount by remember { mutableIntStateOf(activeDownloadCount) }
+
+    LaunchedEffect(badgePulseTrigger, activeDownloadCount) {
+        val increased = activeDownloadCount > previousCount
+        previousCount = activeDownloadCount
+        if (activeDownloadCount > 0 && (badgePulseTrigger > 0L || increased)) {
+            badgeScale.snapTo(1f)
+            badgeScale.animateTo(1.30f, animationSpec = tween(durationMillis = 120))
+            badgeScale.animateTo(1f, animationSpec = tween(durationMillis = 180))
+        }
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = SurfaceDark.copy(alpha = 0.96f),
@@ -456,8 +573,11 @@ private fun FloatingBottomNavBar(
                     AppTab.DOWNLOADS -> strings.tabLibrary
                     AppTab.TOOLS -> strings.tabConverter
                 }
-                val tabLabel = if (tab == AppTab.DOWNLOADS && activeDownloadCount > 0) {
-                    "$baseTitle ($activeDownloadCount)"
+                val badgeText = if (tab == AppTab.DOWNLOADS) {
+                    LibraryBadgeFormatter.formatCount(activeDownloadCount)
+                } else null
+                val a11yLabel = if (tab == AppTab.DOWNLOADS) {
+                    LibraryBadgeFormatter.accessibilityLabel(baseTitle, activeDownloadCount)
                 } else {
                     baseTitle
                 }
@@ -474,6 +594,7 @@ private fun FloatingBottomNavBar(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(20.dp))
+                        .semantics { contentDescription = a11yLabel }
                         .clickable { onSelectTab(tab) },
                     color = Color.Transparent,
                     shape = RoundedCornerShape(20.dp),
@@ -497,36 +618,59 @@ private fun FloatingBottomNavBar(
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(contentAlignment = Alignment.TopEnd) {
+                            Box(
+                                contentAlignment = Alignment.TopEnd,
+                                modifier = if (tab == AppTab.DOWNLOADS) {
+                                    Modifier.onGloballyPositioned { coords ->
+                                        val pos = coords.positionInRoot()
+                                        onLibraryIconPositioned(
+                                            Offset(
+                                                x = pos.x + coords.size.width / 2f,
+                                                y = pos.y + coords.size.height / 2f
+                                            )
+                                        )
+                                    }
+                                } else Modifier
+                            ) {
                                 Icon(
                                     imageVector = icon,
-                                    contentDescription = tabLabel,
+                                    contentDescription = null,
                                     tint = if (selected) accentColor else Color(0xFFD1D5DB),
                                     modifier = Modifier.size(22.dp)
                                 )
-                                if (tab == AppTab.DOWNLOADS && activeDownloadCount > 0) {
+                                if (badgeText != null) {
                                     Box(
                                         modifier = Modifier
-                                            .size(14.dp)
-                                            .clip(CircleShape)
-                                            .background(accentColor),
+                                            .offset(x = 8.dp, y = (-5).dp)
+                                            .graphicsLayer {
+                                                scaleX = badgeScale.value
+                                                scaleY = badgeScale.value
+                                            }
+                                            .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(accentColor)
+                                            .padding(horizontal = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = activeDownloadCount.coerceAtMost(9).toString(),
+                                            text = badgeText,
                                             color = Color(0xFF031921),
-                                            fontSize = 8.sp,
-                                            fontWeight = FontWeight.ExtraBold
+                                            fontSize = 9.sp,
+                                            lineHeight = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1
                                         )
                                     }
                                 }
                             }
+                            Spacer(Modifier.height(2.dp))
                             Text(
-                                text = tabLabel,
+                                text = baseTitle,
                                 color = if (selected) accentColor else Color(0xFFE5E7EB),
                                 fontSize = 10.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

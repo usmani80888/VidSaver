@@ -9,6 +9,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ahmednawaz.vidsaver.BuildConfig
 import com.ahmednawaz.vidsaver.VidSaverApp
+import com.ahmednawaz.vidsaver.data.VidSpotAudioController
+import com.ahmednawaz.vidsaver.domain.AudioPlayerState
+import com.ahmednawaz.vidsaver.domain.DuplicateDetector
 import com.ahmednawaz.vidsaver.domain.DuplicateMatch
 import com.ahmednawaz.vidsaver.domain.EngineDiagnostics
 import com.ahmednawaz.vidsaver.domain.InstagramEmbedExtractor
@@ -28,11 +31,18 @@ import com.ahmednawaz.vidsaver.model.MediaInfoState
 import com.ahmednawaz.vidsaver.model.Platform
 import com.ahmednawaz.vidsaver.model.ThemeAccent
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+sealed class QuickDownloadResult {
+    data class Enqueued(val option: DownloadOption, val task: DownloadTask) : QuickDownloadResult()
+    data object Duplicate : QuickDownloadResult()
+    data class Failed(val message: String) : QuickDownloadResult()
+}
 
 data class VidSaverUiState(
     val selectedTab: AppTab = AppTab.HOME,
@@ -53,6 +63,7 @@ data class VidSaverUiState(
     val isOnWifi: Boolean = true,
     val lastErrorCategory: String? = null,
     val pendingDuplicate: DuplicatePrompt? = null,
+    val quickDownloadedKeys: Set<String> = emptySet(),
     val isGuideOpen: Boolean = false,
     val shouldRequestNotificationPermission: Boolean = false,
     val isUpdatingEngine: Boolean = false,
@@ -63,8 +74,10 @@ data class VidSaverUiState(
     val isConvertingLocal: Boolean = false,
     val convertProgress: Float = 0f,
     val convertStatus: String = "",
+    val lastConvertedItem: HistoryItem? = null,
     val previewPlayerTitle: String? = null,
-    val previewPlayerUri: String? = null
+    val previewPlayerUri: String? = null,
+    val audioState: AudioPlayerState = AudioPlayerState()
 )
 
 class VidSaverViewModel(application: Application) : AndroidViewModel(application) {
@@ -74,13 +87,16 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     private val downloadManager = app.downloadManager
     private val settingsStore = app.settingsStore
     private val networkMonitor = app.networkMonitor
+    private val audioController = VidSpotAudioController(application)
 
     private val _uiState = MutableStateFlow(VidSaverUiState())
     val uiState: StateFlow<VidSaverUiState> = _uiState.asStateFlow()
 
     private var fetchJob: Job? = null
+    private var transientBannerJob: Job? = null
     private var lastAutoDetectedClipboardUrl: String? = null
     private var notificationPromptedThisSession = false
+    private var inFlightQuickKey: String? = null
 
     init {
         _uiState.update {
@@ -92,7 +108,8 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                 settings = settingsStore.settings.value,
                 isOnWifi = networkMonitor.isOnWifi.value,
                 lastErrorCategory = downloadManager.lastErrorCategory.value,
-                hasAuthorizedCookies = repository.hasAuthorizedCookies()
+                hasAuthorizedCookies = repository.hasAuthorizedCookies(),
+                audioState = audioController.state.value
             )
         }
 
@@ -129,8 +146,18 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update { it.copy(isOnWifi = onWifi) }
             }
         }
+        viewModelScope.launch {
+            audioController.state.collect { audio ->
+                _uiState.update { it.copy(audioState = audio) }
+            }
+        }
 
         initializeEngine()
+    }
+
+    override fun onCleared() {
+        audioController.release()
+        super.onCleared()
     }
 
     private fun initializeEngine() {
@@ -307,9 +334,26 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
      * Checks for duplicate normalized URL + media type + quality before enqueueing.
      * Deliberately keeps the Main Screen clean (no progress card/banner/speed shown there).
      */
-    fun startDownload(option: DownloadOption, force: Boolean = false, overrideCustomName: String? = null) {
+    fun startDownload(
+        option: DownloadOption,
+        force: Boolean = false,
+        overrideCustomName: String? = null,
+        showQuickBanner: Boolean = false
+    ): QuickDownloadResult {
         val state = _uiState.value
-        val info = state.mediaInfo ?: return
+        val info = state.mediaInfo ?: return QuickDownloadResult.Failed("No media loaded.")
+        val key = DuplicateDetector.buildKey(
+            info.normalizedUrl.ifBlank { info.sourceUrl },
+            option.mediaType,
+            option.qualityTag,
+            option.extension
+        )
+
+        // Rapid double-tap guard for the exact same option
+        if (!force && inFlightQuickKey == key) {
+            return QuickDownloadResult.Duplicate
+        }
+
         val customName = (overrideCustomName ?: state.customFileNameInput).takeIf { it.isNotBlank() }
         if (!force) {
             val match = downloadManager.findDuplicate(info, option)
@@ -333,15 +377,47 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
                 _uiState.update { it.copy(pendingDuplicate = prompt) }
-                return
+                return QuickDownloadResult.Duplicate
             }
         }
 
-        if (!notificationPromptedThisSession && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notificationPromptedThisSession = true
-            _uiState.update { it.copy(shouldRequestNotificationPermission = true) }
+        inFlightQuickKey = key
+        return try {
+            if (!notificationPromptedThisSession && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationPromptedThisSession = true
+                _uiState.update { it.copy(shouldRequestNotificationPermission = true) }
+            }
+            val task = downloadManager.enqueue(info, option, customTitle = customName)
+            _uiState.update {
+                it.copy(quickDownloadedKeys = it.quickDownloadedKeys + key, activeError = null)
+            }
+            if (showQuickBanner) {
+                showTransientInfo("Downloading ${option.qualityTag} — see Library")
+            }
+            QuickDownloadResult.Enqueued(option, task)
+        } catch (err: Exception) {
+            val msg = err.message ?: "Could not start download."
+            _uiState.update {
+                it.copy(
+                    quickDownloadedKeys = it.quickDownloadedKeys - key,
+                    activeError = MediaError.ExtractorError(msg)
+                )
+            }
+            QuickDownloadResult.Failed(msg)
+        } finally {
+            if (inFlightQuickKey == key) inFlightQuickKey = null
         }
-        downloadManager.enqueue(info, option, customTitle = customName)
+    }
+
+    private fun showTransientInfo(message: String) {
+        transientBannerJob?.cancel()
+        _uiState.update { it.copy(infoBanner = message) }
+        transientBannerJob = viewModelScope.launch {
+            delay(3200L)
+            _uiState.update { current ->
+                if (current.infoBanner == message) current.copy(infoBanner = null) else current
+            }
+        }
     }
 
     fun consumeNotificationPermissionRequest() {
@@ -351,7 +427,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
     fun confirmDuplicateDownloadAgain() {
         val prompt = _uiState.value.pendingDuplicate ?: return
         _uiState.update { it.copy(pendingDuplicate = null) }
-        startDownload(prompt.option, force = true, overrideCustomName = prompt.customFileName)
+        startDownload(prompt.option, force = true, overrideCustomName = prompt.customFileName, showQuickBanner = true)
     }
 
     fun openDuplicateInLibrary() {
@@ -418,6 +494,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                     isConvertingLocal = true,
                     convertProgress = 5f,
                     convertStatus = "Preparing audio extractor...",
+                    lastConvertedItem = null,
                     activeError = null,
                     infoBanner = null
                 )
@@ -438,7 +515,8 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                         it.copy(
                             isConvertingLocal = false,
                             convertProgress = 100f,
-                            convertStatus = "Saved to Music/VidSpot (${item.qualityTag})"
+                            convertStatus = "Saved to Music/VidSpot (${item.qualityTag})",
+                            lastConvertedItem = item
                         )
                     }
                 },
@@ -448,6 +526,7 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
                         it.copy(
                             isConvertingLocal = false,
                             convertStatus = "",
+                            lastConvertedItem = null,
                             activeError = MediaError.ExtractorError(err.message ?: "Audio conversion failed.")
                         )
                     }
@@ -456,7 +535,15 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun deleteHistoryItem(item: HistoryItem) = downloadManager.deleteHistoryItem(item)
+    fun deleteHistoryItem(item: HistoryItem) {
+        if (_uiState.value.audioState.currentItem?.id == item.id) {
+            audioController.close()
+        }
+        if (_uiState.value.lastConvertedItem?.id == item.id) {
+            _uiState.update { it.copy(lastConvertedItem = null) }
+        }
+        downloadManager.deleteHistoryItem(item)
+    }
 
     fun updateYtDlpEngine() {
         if (_uiState.value.isUpdatingEngine) return
@@ -523,7 +610,9 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // Video & Audio mutual exclusion: never play both at the same time.
     fun openPreviewPlayer(title: String, uri: String) {
+        audioController.pauseForVideo()
         _uiState.update { it.copy(previewPlayerTitle = title, previewPlayerUri = uri) }
     }
 
@@ -531,7 +620,35 @@ class VidSaverViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(previewPlayerTitle = null, previewPlayerUri = null) }
     }
 
+    fun openAudioItem(item: HistoryItem) {
+        closePreviewPlayer()
+        audioController.openTrack(_uiState.value.history, item)
+    }
+
+    fun toggleAudioPlayPause() {
+        if (!_uiState.value.audioState.isPlaying) {
+            closePreviewPlayer()
+        }
+        audioController.togglePlayPause()
+    }
+
+    fun seekAudioTo(targetMs: Long) = audioController.seekTo(targetMs)
+    fun skipAudioBy(deltaMs: Long) = audioController.skipBy(deltaMs)
+    fun nextAudioTrack() {
+        closePreviewPlayer()
+        audioController.next()
+    }
+    fun previousAudioTrack() {
+        closePreviewPlayer()
+        audioController.previous()
+    }
+    fun minimizeAudioPlayer() = audioController.minimize()
+    fun expandAudioPlayer() = audioController.expand()
+    fun closeAudioPlayer() = audioController.close()
+    fun clearAudioError() = audioController.clearError()
+
     fun clearBanner() {
+        transientBannerJob?.cancel()
         _uiState.update { it.copy(infoBanner = null, activeError = null) }
     }
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
@@ -100,6 +101,7 @@ fun DownloadsScreen(
     onRetryTask: (String) -> Unit,
     onRemoveTask: (String) -> Unit,
     onPlay: (HistoryItem) -> Unit,
+    onOpenExternal: (HistoryItem) -> Unit,
     onShare: (HistoryItem) -> Unit,
     onConvertToAudio: (HistoryItem) -> Unit,
     onDelete: (HistoryItem) -> Unit
@@ -400,6 +402,7 @@ fun DownloadsScreen(
                 LibraryItemCard(
                     item = item,
                     onPlay = { onPlay(item) },
+                    onOpenExternal = { onOpenExternal(item) },
                     onShare = { onShare(item) },
                     onConvertToAudio = { onConvertToAudio(item) },
                     onDelete = { onDelete(item) }
@@ -592,6 +595,7 @@ private fun StatChip(label: String, value: String, valueColor: Color, modifier: 
 private fun LibraryItemCard(
     item: HistoryItem,
     onPlay: () -> Unit,
+    onOpenExternal: () -> Unit,
     onShare: () -> Unit,
     onConvertToAudio: () -> Unit,
     onDelete: () -> Unit
@@ -750,6 +754,16 @@ private fun LibraryItemCard(
                 }
 
                 Row {
+                    if (isAudio) {
+                        IconButton(onClick = onOpenExternal, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = "Open with",
+                                tint = CyanBright,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                     IconButton(onClick = onShare, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.Rounded.Share, contentDescription = "Share", tint = TextPrimary, modifier = Modifier.size(17.dp))
                     }

@@ -98,7 +98,8 @@ fun ToolsScreen(
     onUpdateEngine: () -> Unit,
     onImportCookies: (Uri) -> Unit,
     onRemoveCookies: () -> Unit,
-    onCopyDiagnostics: () -> Unit
+    onCopyDiagnostics: () -> Unit,
+    onPlayConvertedAudio: (com.ahmednawaz.vidsaver.model.HistoryItem) -> Unit = {}
 ) {
     var selectedBitrate by remember { mutableIntStateOf(320) }
     var selectedExt by remember { mutableStateOf("mp3") }
@@ -265,6 +266,55 @@ fun ToolsScreen(
                             }
                         }
                     } else {
+                        val lastConverted = uiState.lastConvertedItem
+                        if (lastConverted != null && uiState.convertStatus.isNotBlank()) {
+                            Surface(
+                                color = EmeraldSoft,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, NeonGreen.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = uiState.convertStatus,
+                                            color = NeonGreen,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = lastConverted.title,
+                                            color = TextPrimary,
+                                            fontSize = 11.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Surface(
+                                        color = NeonGreen.copy(alpha = 0.2f),
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(1.dp, NeonGreen.copy(alpha = 0.65f)),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable { onPlayConvertedAudio(lastConverted) }
+                                    ) {
+                                        Text(
+                                            text = "Play Audio",
+                                            color = NeonGreen,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         GradientActionButton(
                             text = "Pick Video from Gallery",
                             icon = Icons.Rounded.VideoLibrary,

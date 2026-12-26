@@ -67,6 +67,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -74,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.ahmednawaz.vidsaver.domain.DuplicateDetector
 import com.ahmednawaz.vidsaver.domain.LinkDetector
 import com.ahmednawaz.vidsaver.domain.MediaFormatBuilder
 import com.ahmednawaz.vidsaver.domain.QueueScheduler
@@ -128,6 +131,8 @@ fun HomeScreen(
     onFetchClick: () -> Unit,
     onClearClick: () -> Unit,
     onDownloadOptionClick: (DownloadOption) -> Unit,
+    onQuickDownloadClick: (DownloadOption) -> Unit,
+    onQuickButtonPositioned: (Offset) -> Unit,
     onPreviewVideo: (String, String) -> Unit,
     onOpenConverterTab: () -> Unit,
     onOpenGuide: () -> Unit,
@@ -365,12 +370,18 @@ fun HomeScreen(
                 val preferredOption = if (info.photoOptions.isNotEmpty() && info.videoOptions.isEmpty()) {
                     info.photoOptions.first()
                 } else {
-                    QueueScheduler.pickPreferredOption(
+                    QueueScheduler.pickQuickDownloadOption(
                         defaultQuality = uiState.settings.defaultQuality,
                         videoOptions = info.videoOptions,
                         audioOptions = info.audioOptions
                     )
                 }
+                val isQuickStarted = preferredOption != null && DuplicateDetector.buildKey(
+                    info.normalizedUrl.ifBlank { info.sourceUrl },
+                    preferredOption.mediaType,
+                    preferredOption.qualityTag,
+                    preferredOption.extension
+                ) in uiState.quickDownloadedKeys
 
                 item {
                     VideoPreviewCard(
@@ -378,7 +389,9 @@ fun HomeScreen(
                         customFileName = uiState.customFileNameInput,
                         onCustomFileNameChange = onCustomFileNameChange,
                         preferredOption = preferredOption,
+                        isQuickStarted = isQuickStarted,
                         accentColor = accentColor,
+                        onQuickButtonPositioned = onQuickButtonPositioned,
                         onPlayPreview = {
                             val url = info.previewStreamUrl
                             if (!url.isNullOrBlank()) {
@@ -386,7 +399,7 @@ fun HomeScreen(
                             }
                         },
                         onQuickDownload = {
-                            preferredOption?.let(onDownloadOptionClick)
+                            preferredOption?.let(onQuickDownloadClick)
                         }
                     )
                 }
@@ -538,7 +551,9 @@ private fun VideoPreviewCard(
     customFileName: String,
     onCustomFileNameChange: (String) -> Unit,
     preferredOption: DownloadOption?,
+    isQuickStarted: Boolean,
     accentColor: Color,
+    onQuickButtonPositioned: (Offset) -> Unit,
     onPlayPreview: () -> Unit,
     onQuickDownload: () -> Unit
 ) {
@@ -620,13 +635,14 @@ private fun VideoPreviewCard(
                         .padding(10.dp)
                 )
 
+                // Duration moved to BottomStart so it never collides with Quick Download at BottomEnd
                 if (info.durationSeconds > 0L) {
                     Surface(
                         color = Color(0xD9050A18),
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
+                            .align(Alignment.BottomStart)
                             .padding(10.dp)
                     ) {
                         Text(
@@ -636,6 +652,90 @@ private fun VideoPreviewCard(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
+                    }
+                }
+
+                // Floating Quick Download button + quality/size chip (visible without scrolling!)
+                if (preferredOption != null) {
+                    val chipText = QueueScheduler.formatQuickChipLabel(preferredOption)
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            color = Color(0xE0061026),
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isQuickStarted) NeonGreen.copy(alpha = 0.65f) else CyanBright.copy(alpha = 0.55f)
+                            )
+                        ) {
+                            Text(
+                                text = if (isQuickStarted) "Queued • $chipText" else chipText,
+                                color = if (isQuickStarted) NeonGreen else TextPrimary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .widthIn(max = 148.dp)
+                                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                            )
+                        }
+
+                        Surface(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .onGloballyPositioned { coords ->
+                                    val pos = coords.positionInRoot()
+                                    onQuickButtonPositioned(
+                                        Offset(
+                                            x = pos.x + coords.size.width / 2f,
+                                            y = pos.y + coords.size.height / 2f
+                                        )
+                                    )
+                                }
+                                .clip(CircleShape)
+                                .clickable(
+                                    enabled = !isQuickStarted,
+                                    onClick = onQuickDownload
+                                ),
+                            shape = CircleShape,
+                            color = if (isQuickStarted) Color(0xE6062E22) else Color(0xE6071830),
+                            border = BorderStroke(
+                                1.6.dp,
+                                if (isQuickStarted) NeonGreen else accentColor
+                            ),
+                            shadowElevation = 8.dp
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        if (isQuickStarted) {
+                                            Brush.linearGradient(listOf(NeonGreen.copy(alpha = 0.25f), NeonGreen.copy(alpha = 0.14f)))
+                                        } else {
+                                            Brush.linearGradient(listOf(CyanBright.copy(alpha = 0.28f), accentColor.copy(alpha = 0.34f)))
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isQuickStarted) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
+                                    contentDescription = when {
+                                        isQuickStarted -> "Download started"
+                                        preferredOption.mediaType == MediaType.AUDIO -> "Download audio"
+                                        preferredOption.mediaType == MediaType.PHOTO -> "Download photo"
+                                        else -> "Download video"
+                                    },
+                                    tint = if (isQuickStarted) NeonGreen else accentColor,
+                                    modifier = Modifier.size(23.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
